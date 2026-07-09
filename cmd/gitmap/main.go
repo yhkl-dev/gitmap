@@ -99,7 +99,8 @@ type model struct {
 	heatmapRepos      int
 	heatmapLoadedAt   time.Time
 
-	lastActivity time.Time
+	heatmapIdleTimeout time.Duration
+	lastActivity       time.Time
 
 	width    int
 	height   int
@@ -183,7 +184,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.heatmapLoadedAt = time.Now()
 
 	case idleTickMsg:
-		if m.page == pageList && time.Since(m.lastActivity) > 60*time.Second {
+		if m.heatmapIdleTimeout > 0 && m.page == pageList && time.Since(m.lastActivity) > m.heatmapIdleTimeout {
 			m.page = pageHeatmap
 			if !m.heatmapFresh() {
 				m.heatmapLoading = true
@@ -301,6 +302,13 @@ func max(a, b int) int {
 	return b
 }
 
+func heatmapIdleDuration(seconds int) time.Duration {
+	if seconds < 0 {
+		return 60 * time.Second
+	}
+	return time.Duration(seconds) * time.Second
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--shell-init" {
 		printShellInit()
@@ -310,7 +318,7 @@ func main() {
 	cfg := loadConfig()
 
 	p := tea.NewProgram(
-		model{loading: true, scanPaths: cfg.ScanPaths, excludeRepos: cfg.ExcludeRepos, authors: cfg.Author, autoFetch: cfg.AutoFetch, lastActivity: time.Now()},
+		model{loading: true, scanPaths: cfg.ScanPaths, excludeRepos: cfg.ExcludeRepos, authors: cfg.Author, autoFetch: cfg.AutoFetch, heatmapIdleTimeout: heatmapIdleDuration(cfg.HeatmapIdleSeconds), lastActivity: time.Now()},
 		tea.WithAltScreen(),
 	)
 	if _, err := p.Run(); err != nil {

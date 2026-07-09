@@ -113,6 +113,36 @@ func TestIsExcluded(t *testing.T) {
 	}
 }
 
+func TestHeatmapIdleSecondsFromConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	content := "scan_paths:\n  - /tmp/repos\nheatmap_idle_seconds: 120\n"
+	os.WriteFile(path, []byte(content), 0644)
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.HeatmapIdleSeconds != 120 {
+		t.Errorf("expected 120, got %d", cfg.HeatmapIdleSeconds)
+	}
+}
+
+func TestHeatmapIdleSecondsDefault(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	content := "scan_paths:\n  - /tmp/repos\n"
+	os.WriteFile(path, []byte(content), 0644)
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.HeatmapIdleSeconds != 0 {
+		t.Errorf("expected 0 (yaml default), got %d", cfg.HeatmapIdleSeconds)
+	}
+}
+
 func TestLoadFileNotFound(t *testing.T) {
 	cfg, err := Load("/nonexistent/path/config.yaml")
 	if err != nil {
