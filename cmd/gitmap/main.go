@@ -302,11 +302,11 @@ func max(a, b int) int {
 	return b
 }
 
-func heatmapIdleDuration(seconds int) time.Duration {
-	if seconds < 0 {
+func heatmapIdleDuration(seconds *int) time.Duration {
+	if seconds == nil {
 		return 60 * time.Second
 	}
-	return time.Duration(seconds) * time.Second
+	return time.Duration(*seconds) * time.Second
 }
 
 func main() {
