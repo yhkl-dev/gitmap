@@ -363,7 +363,7 @@ func (m model) visibleRows() int {
 func (m model) listView() string {
 	if m.loading {
 		header := bold.Render("gitmap") + muted.Render("  loading...")
-		return header + "\n\n" + muted.Render(`"Un jour je serai de retour près de toi"`) + "\n\n" +
+		return header + "\n\n" + muted.Render(`"UN JOUR JE SERAI DE RETOUR PRÈS DE TOI"`) + "\n\n" +
 			muted.Render("scanning repositories in parallel...") + "\n"
 	}
 
@@ -410,7 +410,7 @@ func (m model) listView() string {
 		header += muted.Render("  " + m.pullProgress)
 	}
 
-	slogan := muted.Render(`"Un jour je serai de retour près de toi"`)
+	slogan := muted.Render(`"UN JOUR JE SERAI DE RETOUR PRÈS DE TOI"`)
 	sep := muted.Render(strings.Repeat("─", max(40, m.width-2)))
 
 	var diffBlock string
