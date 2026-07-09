@@ -126,6 +126,8 @@ exclude_repos:     # glob patterns to skip specific repos
   - node_modules
   - vendor-*
   - test-?
+
+heatmap_idle_seconds: 60  # idle seconds before auto-switching to heatmap (default: 60, set 0 to disable)
 ```
 
 `exclude_repos` supports glob wildcards (`*`, `?`, `[abc]`). Patterns match against repo directory names.
