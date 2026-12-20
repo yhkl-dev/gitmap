@@ -167,7 +167,9 @@ func (m model) handleDetailKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "o":
 		if m.detailRepo != nil {
-			openInITerm(m.detailRepo.Path)
+			m.printPath = m.detailRepo.Path
+			m.quitting = true
+			return m, tea.Quit
 		}
 
 	case "O":

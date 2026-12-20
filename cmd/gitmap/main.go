@@ -105,6 +105,8 @@ type model struct {
 	width    int
 	height   int
 	quitting bool
+
+	printPath string // set by 'o': printed to stdout after the TUI exits (shell integration)
 }
 
 // ── message types ────────────────────────────────────────────────
@@ -321,9 +323,12 @@ func main() {
 		model{loading: true, scanPaths: cfg.ScanPaths, excludeRepos: cfg.ExcludeRepos, authors: cfg.Author, autoFetch: cfg.AutoFetch, heatmapIdleTimeout: heatmapIdleDuration(cfg.HeatmapIdleSeconds), lastActivity: time.Now()},
 		tea.WithAltScreen(),
 	)
-	if _, err := p.Run(); err != nil {
+	if final, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
+	} else if fm, ok := final.(model); ok && fm.printPath != "" {
+		// 'o' pressed: emit the path after bubbletea has left the alternate screen
+		fmt.Println(fm.printPath)
 	}
 }
 
