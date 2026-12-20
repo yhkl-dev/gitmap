@@ -7,10 +7,18 @@ import (
 
 	"github.com/charmbracelet/bubbletea"
 
-	gitpkg "github.com/yhkl-dev/gitmap/internal/git"
 	"github.com/yhkl-dev/gitmap/internal/config"
+	gitpkg "github.com/yhkl-dev/gitmap/internal/git"
+	githubpkg "github.com/yhkl-dev/gitmap/internal/github"
 	"github.com/yhkl-dev/gitmap/internal/scanner"
 )
+
+func loadMyWorkCmd() tea.Cmd {
+	return func() tea.Msg {
+		snap, err := githubpkg.FetchSnapshot()
+		return workLoadedMsg{snap: snap, err: err}
+	}
+}
 
 func loadPRsCmd(path string) tea.Cmd {
 	return func() tea.Msg {
