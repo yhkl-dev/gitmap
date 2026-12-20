@@ -14,14 +14,30 @@ import (
 
 // WorkItem represents a single GitHub work item (PR or issue).
 type WorkItem struct {
-	Repo           string // "owner/name"
-	Number         int
-	Title          string
-	URL            string
-	UpdatedAt      time.Time
-	IsDraft        bool
-	ReviewDecision string // "" | "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED"
-	CI             string // "" | "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
+	Repo             string // "owner/name"
+	Number           int
+	Title            string
+	URL              string
+	UpdatedAt        time.Time
+	IsDraft          bool
+	ReviewDecision   string // "" | "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED"
+	CI               string // "" | "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
+	Mergeable        string // "" | "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
+	MergeStateStatus string // e.g. "" | "CLEAN" | "BEHIND" | "BLOCKED" | "DIRTY" | "UNSTABLE" | "HAS_HOOKS" | "UNKNOWN"
+}
+
+// ReadyToMerge reports whether the PR is non-draft, conflict-free, cleanly mergeable,
+// has no outstanding/rejected review requirement, and no failing or pending checks.
+func (w WorkItem) ReadyToMerge() bool {
+	return !w.IsDraft &&
+		w.Mergeable == "MERGEABLE" &&
+		w.MergeStateStatus == "CLEAN" &&
+		w.ReviewDecision != "CHANGES_REQUESTED" &&
+		w.ReviewDecision != "REVIEW_REQUIRED" &&
+		w.CI != "FAILURE" &&
+		w.CI != "ERROR" &&
+		w.CI != "PENDING" &&
+		w.CI != "EXPECTED"
 }
 
 // Snapshot holds all fetched work items grouped by category.
@@ -30,6 +46,62 @@ type Snapshot struct {
 	Assigned        []WorkItem // open issues assigned to me
 	Authored        []WorkItem // my open PRs
 	FetchedAt       time.Time
+	ReviewTotal     int // issueCount reported by search (may exceed len(ReviewRequested))
+	AssignedTotal   int
+	AuthoredTotal   int
+}
+
+// AuthoredFilter modes for FilterAuthored.
+const (
+	FilterAll     = "all"
+	FilterReady   = "ready"
+	FilterFailing = "failing"
+	FilterDraft   = "draft"
+	FilterReview  = "review"
+)
+
+// FilterAuthored returns items matching mode. Unknown or empty mode returns items unchanged.
+// ready: ReadyToMerge(); failing: CI == "FAILURE" || CI == "ERROR";
+// draft: IsDraft; review: ReviewDecision == "REVIEW_REQUIRED".
+func FilterAuthored(items []WorkItem, mode string) []WorkItem {
+	switch mode {
+	case "", FilterAll:
+		return items
+	case FilterReady:
+		out := make([]WorkItem, 0, len(items))
+		for _, item := range items {
+			if item.ReadyToMerge() {
+				out = append(out, item)
+			}
+		}
+		return out
+	case FilterFailing:
+		out := make([]WorkItem, 0, len(items))
+		for _, item := range items {
+			if item.CI == "FAILURE" || item.CI == "ERROR" {
+				out = append(out, item)
+			}
+		}
+		return out
+	case FilterDraft:
+		out := make([]WorkItem, 0, len(items))
+		for _, item := range items {
+			if item.IsDraft {
+				out = append(out, item)
+			}
+		}
+		return out
+	case FilterReview:
+		out := make([]WorkItem, 0, len(items))
+		for _, item := range items {
+			if item.ReviewDecision == "REVIEW_REQUIRED" {
+				out = append(out, item)
+			}
+		}
+		return out
+	default:
+		return items
+	}
 }
 
 // RepoBadge aggregates per-repo counts derived from a Snapshot.
@@ -56,7 +128,7 @@ const workQuery = `query {
     issueCount
     nodes {
       ... on PullRequest {
-        number title url updatedAt isDraft reviewDecision repository { nameWithOwner }
+        number title url updatedAt isDraft reviewDecision mergeable mergeStateStatus repository { nameWithOwner }
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       }
     }
@@ -86,14 +158,16 @@ type gqlSearchResult struct {
 }
 
 type gqlNode struct {
-	Number         int            `json:"number"`
-	Title          string         `json:"title"`
-	URL            string         `json:"url"`
-	UpdatedAt      string         `json:"updatedAt"`
-	IsDraft        bool           `json:"isDraft"`
-	ReviewDecision *string        `json:"reviewDecision"`
-	Repository     *gqlRepo       `json:"repository"`
-	Commits        *gqlCommitConn `json:"commits"`
+	Number           int            `json:"number"`
+	Title            string         `json:"title"`
+	URL              string         `json:"url"`
+	UpdatedAt        string         `json:"updatedAt"`
+	IsDraft          bool           `json:"isDraft"`
+	ReviewDecision   *string        `json:"reviewDecision"`
+	Mergeable        *string        `json:"mergeable"`
+	MergeStateStatus *string        `json:"mergeStateStatus"`
+	Repository       *gqlRepo       `json:"repository"`
+	Commits          *gqlCommitConn `json:"commits"`
 }
 
 type gqlRepo struct {
@@ -131,7 +205,10 @@ func ParseSnapshot(data []byte) (*Snapshot, error) {
 	}
 
 	snap := &Snapshot{
-		FetchedAt: time.Now(),
+		FetchedAt:     time.Now(),
+		ReviewTotal:   resp.Data.Review.IssueCount,
+		AssignedTotal: resp.Data.Assigned.IssueCount,
+		AuthoredTotal: resp.Data.Authored.IssueCount,
 	}
 
 	for _, n := range resp.Data.Review.Nodes {
@@ -177,6 +254,12 @@ func ParseSnapshot(data []byte) (*Snapshot, error) {
 		}
 		if n.ReviewDecision != nil {
 			item.ReviewDecision = *n.ReviewDecision
+		}
+		if n.Mergeable != nil {
+			item.Mergeable = *n.Mergeable
+		}
+		if n.MergeStateStatus != nil {
+			item.MergeStateStatus = *n.MergeStateStatus
 		}
 		if n.Commits != nil && len(n.Commits.Nodes) > 0 {
 			c := n.Commits.Nodes[0].Commit

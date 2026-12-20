@@ -119,11 +119,12 @@ gitmap 通过 `gh` CLI（执行一次 `gh auth login` 即可）发一条 GraphQL
 | `j` / `k` | 移动光标 |
 | `ctrl+d` / `ctrl+u` | 半页上下 |
 | `g` / `G` | 第一项 / 最后一项 |
+| `f` | 循环切换我的 PR 过滤：all → ready → failing → draft → review |
 | `⏎` | 浏览器打开 |
 | `r` | 刷新 |
 | `esc` / `q` | 返回列表 |
 
-数据在启动、按 `r`、fetch/pull 后刷新。`gh` 未安装或未登录时 gitmap 其余功能照常，My Work 显示错误，按 `r` 重试。
+我的 PR 满足「非 draft、可干净合并、没有待处理或被拒的评审要求、没有失败或等待中的检查」时标 `[ready]`。GitHub 返回结果多于首页抓取数（每段 30 条）时，段标题显示 `N of M`。数据在启动、按 `r`、fetch/pull 后刷新。`gh` 未安装或未登录时 gitmap 其余功能照常，My Work 显示错误，按 `r` 重试。
 
 ---
 

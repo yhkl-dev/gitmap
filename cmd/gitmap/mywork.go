@@ -22,6 +22,42 @@ type workSection struct {
 	items []githubpkg.WorkItem
 }
 
+var (
+	workFilterModes = []string{
+		githubpkg.FilterAll,
+		githubpkg.FilterReady,
+		githubpkg.FilterFailing,
+		githubpkg.FilterDraft,
+		githubpkg.FilterReview,
+	}
+	workFilterNames = []string{"all", "ready", "failing", "draft", "review"}
+)
+
+func (m model) workFilterMode() string {
+	if m.workFilter < 0 || m.workFilter >= len(workFilterModes) {
+		return githubpkg.FilterAll
+	}
+	return workFilterModes[m.workFilter]
+}
+
+func workFilterName(mode string) string {
+	for i, m := range workFilterModes {
+		if m == mode {
+			return workFilterNames[i]
+		}
+	}
+	return mode
+}
+
+// workCountLabel renders "(N)" or "(N of Total)" when the API reported more
+// results than the first page we fetched.
+func workCountLabel(shown, total int) string {
+	if total > shown {
+		return fmt.Sprintf("%d of %d", shown, total)
+	}
+	return fmt.Sprintf("%d", shown)
+}
+
 func (m model) workSections() []workSection {
 	snap := m.workSnapshot
 	if snap == nil {
@@ -29,13 +65,25 @@ func (m model) workSections() []workSection {
 	}
 	var out []workSection
 	if len(snap.ReviewRequested) > 0 {
-		out = append(out, workSection{fmt.Sprintf("Review requested (%d)", len(snap.ReviewRequested)), 0, snap.ReviewRequested})
+		out = append(out, workSection{
+			fmt.Sprintf("Review requested (%s)", workCountLabel(len(snap.ReviewRequested), snap.ReviewTotal)),
+			0, snap.ReviewRequested,
+		})
 	}
 	if len(snap.Assigned) > 0 {
-		out = append(out, workSection{fmt.Sprintf("Assigned issues (%d)", len(snap.Assigned)), 1, snap.Assigned})
+		out = append(out, workSection{
+			fmt.Sprintf("Assigned issues (%s)", workCountLabel(len(snap.Assigned), snap.AssignedTotal)),
+			1, snap.Assigned,
+		})
 	}
-	if len(snap.Authored) > 0 {
-		out = append(out, workSection{fmt.Sprintf("My PRs (%d)", len(snap.Authored)), 2, snap.Authored})
+	mode := m.workFilterMode()
+	authored := githubpkg.FilterAuthored(snap.Authored, mode)
+	if len(authored) > 0 || (mode != githubpkg.FilterAll && len(snap.Authored) > 0) {
+		title := fmt.Sprintf("My PRs (%s)", workCountLabel(len(snap.Authored), snap.AuthoredTotal))
+		if mode != githubpkg.FilterAll {
+			title = fmt.Sprintf("My PRs (%d of %d, filter: %s)", len(authored), len(snap.Authored), workFilterName(mode))
+		}
+		out = append(out, workSection{title, 2, authored})
 	}
 	return out
 }
@@ -83,7 +131,11 @@ func (m model) handleMyWorkKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		m.workLoading = true
 		m.workErr = ""
-		return m, loadMyWorkCmd()
+		m.workSeq++
+		return m, loadMyWorkCmd(m.workSeq)
+	case "f":
+		m.workFilter = (m.workFilter + 1) % len(workFilterModes)
+		m.workCursor = 0
 	case "esc", "q":
 		m.page = pageList
 		return m, nil
@@ -113,6 +165,9 @@ func myWorkRow(it githubpkg.WorkItem, kind, width int) string {
 	}
 	var ms []marker
 	if kind == 2 {
+		if it.ReadyToMerge() {
+			ms = append(ms, marker{"[ready]", workOKStyle})
+		}
 		if it.IsDraft {
 			ms = append(ms, marker{"[draft]", muted})
 		}
@@ -164,7 +219,10 @@ func (m model) myWorkView() string {
 	b.WriteString(sep)
 	b.WriteByte('\n')
 
-	hint := muted.Render("j/k move  enter open  r refresh  esc back")
+	hint := muted.Render("j/k move  enter open  f filter  r refresh  esc back")
+	if m.workFilterMode() != githubpkg.FilterAll {
+		hint = muted.Render("j/k move  enter open  f filter: " + workFilterName(m.workFilterMode()) + "  r refresh  esc back")
+	}
 
 	if m.workLoading && m.workSnapshot == nil {
 		b.WriteString("\n" + muted.Render("loading my work...") + "\n")

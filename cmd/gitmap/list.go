@@ -291,7 +291,8 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 			m.scrollOffset = 0
 			m.detailDiff = ""
-			return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd())
+			m.workSeq++
+			return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq))
 		}
 
 	case "h":
@@ -318,7 +319,8 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.workSnapshot == nil && !m.workLoading {
 			m.workLoading = true
 			m.workErr = ""
-			return m, loadMyWorkCmd()
+			m.workSeq++
+			return m, loadMyWorkCmd(m.workSeq)
 		}
 	}
 	return m, nil

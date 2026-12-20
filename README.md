@@ -119,11 +119,12 @@ gitmap uses the `gh` CLI (run `gh auth login` once) to make a single GraphQL cal
 | `j` / `k` | Move cursor |
 | `ctrl+d` / `ctrl+u` | Half-page down/up |
 | `g` / `G` | First / last item |
+| `f` | Cycle my-PR filter: all → ready → failing → draft → review |
 | `⏎` | Open item in browser |
 | `r` | Refresh |
 | `esc` / `q` | Back to list |
 
-Data refreshes at startup, on `r`, and after fetch/pull. If `gh` is missing or not authenticated, the rest of gitmap keeps working — My Work shows the error and `r` retries.
+My PRs show `[ready]` when the PR is non-draft, cleanly mergeable, has no pending or rejected review requirement, and no failing or pending checks. Section headers read `N of M` when GitHub reports more results than the first page fetched (30 per section). Data refreshes at startup, on `r`, and after fetch/pull. If `gh` is missing or not authenticated, the rest of gitmap keeps working — My Work shows the error and `r` retries.
 
 ---
 
