@@ -109,6 +109,8 @@ type model struct {
 	workLoading  bool
 	workErr      string
 	workCursor   int
+	workFilter   int
+	workSeq      int
 
 	width    int
 	height   int
@@ -129,6 +131,7 @@ type pullDoneMsg struct{ single bool }
 type idleTickMsg struct{}
 
 type workLoadedMsg struct {
+	seq  int
 	snap *githubpkg.Snapshot
 	err  error
 }
@@ -142,7 +145,7 @@ func idleTickCmd() tea.Cmd {
 // ── bubble tea ──────────────────────────────────────────────────
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(), idleTickCmd())
+	return tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq), idleTickCmd())
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -168,6 +171,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.prsOutput = string(msg)
 
 	case workLoadedMsg:
+		if msg.seq != m.workSeq {
+			return m, nil
+		}
 		m.workLoading = false
 		if msg.err != nil {
 			m.workErr = msg.err.Error()
@@ -185,7 +191,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.loading = true
 		m.workLoading = true
-		return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd())
+		m.workSeq++
+		return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq))
 
 	case pullDoneMsg:
 		m.pulling = false
@@ -196,7 +203,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.loading = true
 		m.workLoading = true
-		return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd())
+		m.workSeq++
+		return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq))
 
 	case heatmapLoadedMsg:
 		m.heatmapCommits = msg.commits

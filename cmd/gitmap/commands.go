@@ -13,10 +13,10 @@ import (
 	"github.com/yhkl-dev/gitmap/internal/scanner"
 )
 
-func loadMyWorkCmd() tea.Cmd {
+func loadMyWorkCmd(seq int) tea.Cmd {
 	return func() tea.Msg {
 		snap, err := githubpkg.FetchSnapshot()
-		return workLoadedMsg{snap: snap, err: err}
+		return workLoadedMsg{seq: seq, snap: snap, err: err}
 	}
 }
 
