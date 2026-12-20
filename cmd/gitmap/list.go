@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	gitpkg "github.com/yhkl-dev/gitmap/internal/git"
+	githubpkg "github.com/yhkl-dev/gitmap/internal/github"
 )
 
 func fuzzyMatch(query, target string) bool {
@@ -510,6 +511,16 @@ func (m model) listView() string {
 		}
 		if r.Dirty {
 			tags = append(tags, dirtyTag)
+		}
+		if m.githubBadges != nil && r.RemoteURL != "" {
+			if b, ok := m.githubBadges[githubpkg.RepoKeyFromRemote(r.RemoteURL)]; ok {
+				if b.ReviewRequests > 0 {
+					tags = append(tags, reviewBadgeStyle(fmt.Sprintf("⚑%d", b.ReviewRequests)))
+				}
+				if b.FailingCI > 0 {
+					tags = append(tags, ciFailBadgeStyle(fmt.Sprintf("✗%d", b.FailingCI)))
+				}
+			}
 		}
 		tagStr := ""
 		if len(tags) > 0 {

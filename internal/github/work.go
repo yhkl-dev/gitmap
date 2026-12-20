@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os/exec"
 	"sort"
 	"strings"
@@ -29,6 +30,13 @@ type Snapshot struct {
 	Assigned        []WorkItem // open issues assigned to me
 	Authored        []WorkItem // my open PRs
 	FetchedAt       time.Time
+}
+
+// RepoBadge aggregates per-repo counts derived from a Snapshot.
+type RepoBadge struct {
+	ReviewRequests int // open PRs requesting my review in this repo
+	FailingCI      int // my open PRs in this repo whose latest commit status rollup is FAILURE or ERROR
+	OpenPRs        int // my open PRs in this repo
 }
 
 const workQuery = `query {
@@ -202,6 +210,79 @@ func FetchSnapshot() (*Snapshot, error) {
 	}
 
 	return ParseSnapshot(out)
+}
+
+// RepoKeyFromRemote converts a git remote URL to lowercase "owner/name" for github.com.
+// Returns "" for non-github hosts or unparseable input.
+func RepoKeyFromRemote(remoteURL string) string {
+	remoteURL = strings.TrimSpace(remoteURL)
+	if remoteURL == "" {
+		return ""
+	}
+
+	var path string
+
+	// SCP-like syntax: git@github.com:Owner/Repo.git
+	if !strings.Contains(remoteURL, "://") && strings.Contains(remoteURL, ":") {
+		parts := strings.SplitN(remoteURL, ":", 2)
+		host := parts[0]
+		if host != "github.com" && !strings.HasSuffix(host, "@github.com") {
+			return ""
+		}
+		path = parts[1]
+	} else {
+		u, err := url.Parse(remoteURL)
+		if err != nil {
+			return ""
+		}
+		host := u.Hostname()
+		if host != "github.com" {
+			return ""
+		}
+		path = strings.TrimPrefix(u.Path, "/")
+	}
+
+	// Trim trailing slash and .git suffix
+	path = strings.TrimSuffix(path, "/")
+	path = strings.TrimSuffix(path, ".git")
+
+	parts := strings.SplitN(path, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+
+	return strings.ToLower(parts[0]) + "/" + strings.ToLower(parts[1])
+}
+
+// Badges computes per-repo badges from a Snapshot. Nil-safe on s.
+func Badges(s *Snapshot) map[string]RepoBadge {
+	result := make(map[string]RepoBadge)
+	if s == nil {
+		return result
+	}
+
+	for _, item := range s.ReviewRequested {
+		if item.Repo == "" {
+			continue
+		}
+		b := result[item.Repo]
+		b.ReviewRequests++
+		result[item.Repo] = b
+	}
+
+	for _, item := range s.Authored {
+		if item.Repo == "" {
+			continue
+		}
+		b := result[item.Repo]
+		b.OpenPRs++
+		if item.CI == "FAILURE" || item.CI == "ERROR" {
+			b.FailingCI++
+		}
+		result[item.Repo] = b
+	}
+
+	return result
 }
 
 // ---------- helpers ----------

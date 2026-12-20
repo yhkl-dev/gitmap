@@ -107,9 +107,12 @@ Press `h` from list or detail view to see a contribution heatmap showing commits
 
 ---
 
-## My Work
+## My Work & GitHub Badges
 
-gitmap uses the `gh` CLI (run `gh auth login` once) to make a single GraphQL call that fetches your review requests, assigned issues, and open PRs. Press `w` to open My Work:
+gitmap uses the `gh` CLI (run `gh auth login` once) to make a single GraphQL call that fetches your review requests, assigned issues, and open PRs.
+
+- List view badges: `⚑N` = open PRs requesting your review, `✗N` = your open PRs with failing CI. Matched to local repos by their `origin` GitHub remote.
+- Press `w` to open My Work:
 
 | Key | Action |
 |---|---|

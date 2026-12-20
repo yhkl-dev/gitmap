@@ -21,16 +21,18 @@ var (
 	yellow = lipgloss.Color("3")
 	grey   = lipgloss.Color("8")
 
-	muted        = lipgloss.NewStyle().Foreground(grey)
-	cursorStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Bold(true)
-	dirtyTag     = lipgloss.NewStyle().Foreground(yellow).Render("[dirty]")
-	cleanDot     = lipgloss.NewStyle().Foreground(green).Render("○")
-	dirtyDot     = lipgloss.NewStyle().Foreground(yellow).Render("●")
-	bold         = lipgloss.NewStyle().Bold(true)
-	aheadStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Render
-	behindStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("5")).Render
-	stashStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Render
-	untrackStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render
+	muted            = lipgloss.NewStyle().Foreground(grey)
+	cursorStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Bold(true)
+	dirtyTag         = lipgloss.NewStyle().Foreground(yellow).Render("[dirty]")
+	cleanDot         = lipgloss.NewStyle().Foreground(green).Render("○")
+	dirtyDot         = lipgloss.NewStyle().Foreground(yellow).Render("●")
+	bold             = lipgloss.NewStyle().Bold(true)
+	aheadStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Render
+	behindStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("5")).Render
+	stashStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Render
+	untrackStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render
+	reviewBadgeStyle = lipgloss.NewStyle().Foreground(yellow).Render
+	ciFailBadgeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render
 )
 
 const (
@@ -110,6 +112,8 @@ type model struct {
 	workErr      string
 	workCursor   int
 
+	githubBadges map[string]githubpkg.RepoBadge
+
 	width    int
 	height   int
 	quitting bool
@@ -174,6 +178,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.workErr = ""
 			m.workSnapshot = msg.snap
+			m.githubBadges = githubpkg.Badges(msg.snap)
 		}
 
 	case fetchDoneMsg:

@@ -107,9 +107,12 @@ gmap
 
 ---
 
-## My Work
+## My Work 与 GitHub 徽章
 
-gitmap 通过 `gh` CLI（执行一次 `gh auth login` 即可）发一条 GraphQL 查询，获取待你评审的 PR、指派给你的 issue 和你的 open PR。按 `w` 进入 My Work：
+gitmap 通过 `gh` CLI（执行一次 `gh auth login` 即可）发一条 GraphQL 查询，获取待你评审的 PR、指派给你的 issue 和你的 open PR。
+
+- 列表徽章：`⚑N` = 待你评审的 PR 数，`✗N` = 你名下 CI 失败的 PR 数。按 `origin` 的 GitHub 远程地址匹配本地仓库。
+- 按 `w` 进入 My Work：
 
 | 键位 | 操作 |
 |---|---|

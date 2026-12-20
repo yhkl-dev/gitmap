@@ -57,3 +57,40 @@ func TestParseSnapshotErrors(t *testing.T) {
 		t.Error("want json error")
 	}
 }
+
+func TestBadges(t *testing.T) {
+	snap, _ := ParseSnapshot([]byte(fixture))
+	b := Badges(snap)
+	if b["o/r"].ReviewRequests != 2 || b["o/r"].OpenPRs != 1 || b["o/r"].FailingCI != 1 {
+		t.Errorf("o/r badge = %+v", b["o/r"])
+	}
+	if b["o/other"].OpenPRs != 1 || b["o/other"].FailingCI != 0 {
+		t.Errorf("o/other badge = %+v", b["o/other"])
+	}
+	if len(Badges(nil)) != 0 {
+		t.Error("nil snapshot should give empty map")
+	}
+}
+
+func TestRepoKeyFromRemote(t *testing.T) {
+	cases := map[string]string{
+		"git@github.com:Owner/Repo.git":          "owner/repo",
+		"git@github.com:Owner/Repo":              "owner/repo",
+		"https://github.com/Owner/Repo.git":      "owner/repo",
+		"https://github.com/Owner/Repo":          "owner/repo",
+		"https://user@github.com/Owner/Repo.git": "owner/repo",
+		"ssh://git@github.com/Owner/Repo.git":    "owner/repo",
+		"ssh://git@github.com:22/Owner/Repo.git": "owner/repo",
+		"git@github.com:Owner/Repo.git/":         "owner/repo",
+		"git@evilgithub.com:Owner/Repo.git":      "",
+		"git@gitlab.com:Owner/Repo.git":          "",
+		"https://gitlab.com/Owner/Repo.git":      "",
+		"":                                       "",
+		"/local/path":                            "",
+	}
+	for in, want := range cases {
+		if got := RepoKeyFromRemote(in); got != want {
+			t.Errorf("RepoKeyFromRemote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
