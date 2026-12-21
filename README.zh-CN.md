@@ -32,7 +32,7 @@ source <(gitmap --shell-init)
 gmap
 ```
 
-`gmap` 命令：启动 gitmap。在仓库上按 `o` 输出路径，或 `Enter` 选中后 `q` 退出 — shell 自动 `cd` 到该目录。
+`gmap` 命令：启动 gitmap。在仓库上按 `o` 输出路径并退出 — shell 自动 `cd` 到该目录。
 
 ---
 

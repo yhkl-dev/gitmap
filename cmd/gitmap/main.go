@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/yhkl-dev/gitmap/internal/config"
 	gitpkg "github.com/yhkl-dev/gitmap/internal/git"
@@ -351,11 +352,33 @@ func openURL(url string) {
 		openers = []string{"open", "xdg-open"}
 	}
 	for _, opener := range openers {
-		if path, err := exec.LookPath(opener); err == nil {
-			_ = exec.Command(path, url).Start()
-			return
+		path, err := exec.LookPath(opener)
+		if err != nil {
+			continue
 		}
+		cmd := exec.Command(path, url)
+		if err := cmd.Start(); err != nil {
+			fmt.Fprintf(os.Stderr, "gitmap: failed to open URL: %v\n", err)
+			continue
+		}
+		go func() { _ = cmd.Wait() }()
+		return
 	}
+	fmt.Fprintln(os.Stderr, "gitmap: no browser opener found (tried xdg-open, open)")
+}
+
+// tuiOutput returns the writer Bubble Tea should render to. When stdout is
+// redirected (for example `target=$(gitmap)` in the gmap shell function), the
+// TUI goes to the controlling terminal so stdout carries only the selected path.
+func tuiOutput() (*os.File, func()) {
+	if term.IsTerminal(os.Stdout.Fd()) {
+		return os.Stdout, func() {}
+	}
+	tty, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0)
+	if err != nil {
+		return os.Stdout, func() {}
+	}
+	return tty, func() { _ = tty.Close() }
 }
 
 func max(a, b int) int {
@@ -380,9 +403,12 @@ func main() {
 
 	cfg := loadConfig()
 
+	out, closeOut := tuiOutput()
+	defer closeOut()
 	p := tea.NewProgram(
 		model{loading: true, workLoading: true, scanPaths: cfg.ScanPaths, excludeRepos: cfg.ExcludeRepos, authors: cfg.Author, autoFetch: cfg.AutoFetch, heatmapIdleTimeout: heatmapIdleDuration(cfg.HeatmapIdleSeconds), lastActivity: time.Now()},
 		tea.WithAltScreen(),
+		tea.WithOutput(out),
 	)
 	if final, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

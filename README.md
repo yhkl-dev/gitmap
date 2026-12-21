@@ -32,7 +32,7 @@ source <(gitmap --shell-init)
 gmap
 ```
 
-`gmap` command: launches gitmap. Press `o` on a repo to print its path, or `Enter` to select and then `q` to quit — your shell will `cd` there automatically.
+`gmap` command: launches gitmap. Press `o` on a repo to print its path and quit — your shell will `cd` there automatically.
 
 ---
 

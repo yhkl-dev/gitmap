@@ -129,6 +129,9 @@ func (m model) handleMyWorkKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			openURL(items[m.workCursor].URL)
 		}
 	case "r":
+		if m.workLoading {
+			return m, nil
+		}
 		m.workLoading = true
 		m.workErr = ""
 		m.workSeq++
@@ -219,10 +222,11 @@ func (m model) myWorkView() string {
 	b.WriteString(sep)
 	b.WriteByte('\n')
 
-	hint := muted.Render("j/k move  enter open  f filter  r refresh  esc back")
+	hintText := "j/k move  enter open  f filter  r refresh  esc back"
 	if m.workFilterMode() != githubpkg.FilterAll {
-		hint = muted.Render("j/k move  enter open  f filter: " + workFilterName(m.workFilterMode()) + "  r refresh  esc back")
+		hintText = "j/k move  enter open  f filter: " + workFilterName(m.workFilterMode()) + "  r refresh  esc back"
 	}
+	hint := muted.Render(hintText)
 
 	if m.workLoading && m.workSnapshot == nil {
 		b.WriteString("\n" + muted.Render("loading my work...") + "\n")
@@ -288,10 +292,17 @@ func (m model) myWorkView() string {
 		if m.workSnapshot != nil && !m.workSnapshot.FetchedAt.IsZero() {
 			right = muted.Render("updated " + m.workSnapshot.FetchedAt.Format("15:04"))
 		}
-		pad := w - 44 - lipgloss.Width(right)
-		if pad < 1 {
-			pad = 1
+		rightW := lipgloss.Width(right)
+		avail := w - rightW - 1
+		if avail < 1 {
+			right = ""
+			rightW = 0
+			avail = w
 		}
+		if lipgloss.Width(hint) > avail {
+			hint = muted.Render(truncateRunes(hintText, avail))
+		}
+		pad := max(0, w-lipgloss.Width(hint)-rightW)
 		b.WriteString(hint + strings.Repeat(" ", pad) + right + "\n")
 	}
 	return b.String()
