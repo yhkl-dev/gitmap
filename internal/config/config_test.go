@@ -167,3 +167,49 @@ func TestLoadFileNotFound(t *testing.T) {
 		t.Fatalf("expected 1 default scan path, got %d", len(cfg.ScanPaths))
 	}
 }
+
+func TestFolderAliasesFromConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	content := "scan_paths:\n  - /tmp/repos\nfolder_aliases:\n  ~/Documents/github.com: github\n  /tmp/work/: work\n"
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	home, _ := os.UserHomeDir()
+	wantHome := filepath.Join(home, "Documents", "github.com")
+	if cfg.FolderAliases[wantHome] != "github" {
+		t.Errorf("aliases[%q] = %q, want github", wantHome, cfg.FolderAliases[wantHome])
+	}
+	if cfg.FolderAliases["/tmp/work"] != "work" {
+		t.Errorf("aliases[/tmp/work] = %q, want work", cfg.FolderAliases["/tmp/work"])
+	}
+}
+
+func TestFolderOrderFromConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	content := "scan_paths:\n  - /tmp/repos\nfolder_order:\n  - ~/work\n  - github\n  - /tmp/proj/\n  - \"  \"\n"
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	home, _ := os.UserHomeDir()
+	want := []string{filepath.Join(home, "work"), "github", "/tmp/proj"}
+	if len(cfg.FolderOrder) != len(want) {
+		t.Fatalf("folder_order = %v, want %v", cfg.FolderOrder, want)
+	}
+	for i := range want {
+		if cfg.FolderOrder[i] != want[i] {
+			t.Errorf("folder_order[%d] = %q, want %q", i, cfg.FolderOrder[i], want[i])
+		}
+	}
+}

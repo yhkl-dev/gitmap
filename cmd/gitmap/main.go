@@ -47,12 +47,16 @@ const (
 	sortDefault = iota
 	sortByName
 	sortByDirty
+	sortByFolder
 )
 
+const sortModeCount = 4
+
 var sortNames = map[int]string{
-	sortDefault: "default",
-	sortByName:  "name",
-	sortByDirty: "dirty first",
+	sortDefault:  "default",
+	sortByName:   "name",
+	sortByDirty:  "dirty first",
+	sortByFolder: "folder",
 }
 
 type model struct {
@@ -64,6 +68,10 @@ type model struct {
 	filter       string
 	filtering    bool
 	sortMode     int
+
+	collapsedFolders map[string]bool
+	folderAliases    map[string]string
+	folderOrder      []string
 
 	detailRepo        *gitpkg.RepoStatus
 	detailDiff        string
@@ -165,7 +173,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.allRepos = msg.repos
 		m.errorCount = msg.errors
 		m.loading = false
-		m.cursor = clamp(m.cursor, 0, len(msg.repos)-1)
+		m.cursor = clamp(m.cursor, 0, max(0, len(m.listRows())-1))
 		if m.autoFetch && !m.initDone {
 			m.initDone = true
 			m.fetching = true
@@ -406,7 +414,7 @@ func main() {
 	out, closeOut := tuiOutput()
 	defer closeOut()
 	p := tea.NewProgram(
-		model{loading: true, workLoading: true, scanPaths: cfg.ScanPaths, excludeRepos: cfg.ExcludeRepos, authors: cfg.Author, autoFetch: cfg.AutoFetch, heatmapIdleTimeout: heatmapIdleDuration(cfg.HeatmapIdleSeconds), lastActivity: time.Now()},
+		model{loading: true, workLoading: true, scanPaths: cfg.ScanPaths, excludeRepos: cfg.ExcludeRepos, authors: cfg.Author, autoFetch: cfg.AutoFetch, heatmapIdleTimeout: heatmapIdleDuration(cfg.HeatmapIdleSeconds), lastActivity: time.Now(), folderAliases: cfg.FolderAliases, folderOrder: cfg.FolderOrder},
 		tea.WithAltScreen(),
 		tea.WithOutput(out),
 	)

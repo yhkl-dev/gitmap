@@ -165,15 +165,9 @@ func (m model) handleDetailKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// ── actions ───────────────────────────────────────────────
 
-	case "o":
+	case "o", "O":
 		if m.detailRepo != nil {
 			m.printPath = m.detailRepo.Path
-			m.quitting = true
-			return m, tea.Quit
-		}
-
-	case "O":
-		if m.detailRepo != nil {
 			openInITerm(m.detailRepo.Path)
 		}
 
@@ -410,7 +404,7 @@ func (m model) detailView() string {
 		footer = lipgloss.NewStyle().Foreground(yellow).Render("checkout: " + m.branchFilter + "_") +
 			muted.Render("  (esc cancel  enter confirm)")
 	} else {
-		footer = muted.Render("esc/q back  j/k scroll  ctrl+d/u page  gg/G top/bot  a apply  A pop  D drop  o cd  d diff  h heatmap  r refresh  b pr-browse  B checkout")
+		footer = muted.Render("esc/q back  j/k scroll  ctrl+d/u page  gg/G top/bot  a apply  A pop  D drop  o iterm  d diff  h heatmap  r refresh  b pr-browse  B checkout")
 	}
 
 	return header + "\n" + sep + "\n\n" + scrolledBody + "\n" + footer + "\n"

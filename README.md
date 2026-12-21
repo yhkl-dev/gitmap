@@ -32,7 +32,7 @@ source <(gitmap --shell-init)
 gmap
 ```
 
-`gmap` command: launches gitmap. Press `o` on a repo to print its path and quit — your shell will `cd` there automatically.
+`gmap` command: launches gitmap. Press `o` on a repo to open it in iTerm and remember its path; quit with `q` — your shell will `cd` there automatically.
 
 ---
 
@@ -54,9 +54,9 @@ gmap
 | `⏎` | Detail view |
 | `/` | Fuzzy search (repo name / branch) |
 | `n` / `N` | Next / Previous match (active filter only) |
-| `s` | Cycle sort: default → name → dirty first |
-| `o` | Print path and quit |
-| `O` | Open in iTerm2 tab (macOS) |
+| `s` | Cycle sort: default → name → dirty first → folder |
+| `space` | Collapse / expand folder (folder sort; `⏎` on folder header) |
+| `o` / `O` | Open in iTerm2 tab (macOS) |
 | `c` | Open Claude Code in repo |
 | `d` | Toggle diff preview (--stat) |
 | `r` | Refresh repo list |
@@ -78,8 +78,7 @@ gmap
 | `B` | Branch checkout (fuzzy search) |
 | `b` | Open PR in browser |
 | `d` | Toggle diff (full patch) |
-| `o` | Print path and quit |
-| `O` | Open in iTerm2 tab |
+| `o` / `O` | Open in iTerm2 tab |
 | `r` | Refresh detail |
 | `esc` / `q` | Back to list |
 
@@ -149,10 +148,23 @@ exclude_repos:     # glob patterns to skip specific repos
   - vendor-*
   - test-?
 
+folder_aliases:            # short display names for folder sort headers
+  ~/Documents/github.com: github
+  ~/work: work
+
+folder_order:              # optional custom order for folder sort headers
+  - ~/work
+  - github
+  - ~/projects
+
 heatmap_idle_seconds: 60  # idle seconds before auto-switching to heatmap (default: 60, set 0 to disable)
 ```
 
 `exclude_repos` supports glob wildcards (`*`, `?`, `[abc]`). Patterns match against repo directory names.
+
+`folder_aliases` maps directory prefixes to display names (longest prefix wins; `~` is expanded; `github/sub` renders as `github/sub/` in folder sort). Folder headers and fuzzy search both use the alias.
+
+`folder_order` puts matching folders and their subfolders first, in list order; entries may be paths (`~` expanded) or `folder_aliases` names. Unlisted folders sort alphabetically after them; repos inside each folder stay sorted by name.
 
 If no config file exists, `~/projects` is scanned by default.
 

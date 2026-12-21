@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -77,11 +78,11 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// gg — double-tap g to go to top
 	if ks == "g" {
 		if m.lastKey == "g" {
-			repos := m.filteredRepos()
+			rows := m.listRows()
 			target := m.prefixCount
 			m.prefixCount = 0
 			m.lastKey = ""
-			if target > 0 && target <= len(repos) {
+			if target > 0 && target <= len(rows) {
 				m.cursor = target - 1
 			} else {
 				m.cursor = 0
@@ -93,8 +94,8 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	repos := m.filteredRepos()
-	m.cursor = clamp(m.cursor, 0, len(repos)-1)
+	rows := m.listRows()
+	m.cursor = clamp(m.cursor, 0, len(rows)-1)
 	prefix := m.prefixCount
 	m.prefixCount = 0
 	m.lastKey = ""
@@ -108,42 +109,42 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if n == 0 {
 			n = 1
 		}
-		m.cursor = clamp(m.cursor+n, 0, len(repos)-1)
+		m.cursor = clamp(m.cursor+n, 0, len(rows)-1)
 
 	case "k", "up":
 		n := prefix
 		if n == 0 {
 			n = 1
 		}
-		m.cursor = clamp(m.cursor-n, 0, len(repos)-1)
+		m.cursor = clamp(m.cursor-n, 0, len(rows)-1)
 
 	case "ctrl+u":
 		half := m.visibleRows() / 2
 		if half < 1 {
 			half = 1
 		}
-		m.cursor = clamp(m.cursor-half, 0, len(repos)-1)
+		m.cursor = clamp(m.cursor-half, 0, len(rows)-1)
 
 	case "ctrl+d":
 		half := m.visibleRows() / 2
 		if half < 1 {
 			half = 1
 		}
-		m.cursor = clamp(m.cursor+half, 0, len(repos)-1)
+		m.cursor = clamp(m.cursor+half, 0, len(rows)-1)
 
 	case "ctrl+b":
 		page := m.visibleRows()
-		m.cursor = clamp(m.cursor-page, 0, len(repos)-1)
+		m.cursor = clamp(m.cursor-page, 0, len(rows)-1)
 
 	case "ctrl+f":
 		page := m.visibleRows()
-		m.cursor = clamp(m.cursor+page, 0, len(repos)-1)
+		m.cursor = clamp(m.cursor+page, 0, len(rows)-1)
 
 	case "G":
-		if prefix > 0 && prefix <= len(repos) {
+		if prefix > 0 && prefix <= len(rows) {
 			m.cursor = prefix - 1
 		} else {
-			m.cursor = clamp(len(repos)-1, 0, len(repos)-1)
+			m.cursor = clamp(len(rows)-1, 0, len(rows)-1)
 		}
 
 	case "n":
@@ -154,7 +155,7 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if n == 0 {
 			n = 1
 		}
-		m.cursor = clamp(m.cursor+n, 0, len(repos)-1)
+		m.cursor = clamp(m.cursor+n, 0, len(rows)-1)
 
 	case "N":
 		if m.filter == "" {
@@ -164,7 +165,7 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if n == 0 {
 			n = 1
 		}
-		m.cursor = clamp(m.cursor-n, 0, len(repos)-1)
+		m.cursor = clamp(m.cursor-n, 0, len(rows)-1)
 
 	// ── actions ───────────────────────────────────────────────
 
@@ -188,14 +189,24 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "s":
 		m.visualMode = false
-		m.sortMode = (m.sortMode + 1) % 3
+		m.sortMode = (m.sortMode + 1) % sortModeCount
 		m.cursor = 0
 		m.scrollOffset = 0
 
+	case " ":
+		if m.sortMode == sortByFolder {
+			if row, ok := rowAt(rows, m.cursor); ok && row.folder != "" {
+				m = m.toggleFolder(row)
+			}
+		}
+
 	case "enter":
 		m.visualMode = false
-		if len(repos) > 0 {
-			r := repos[m.cursor]
+		if row, ok := rowAt(rows, m.cursor); ok {
+			if row.header {
+				return m.toggleFolder(row), nil
+			}
+			r := row.repo
 			m.page = pageDetail
 			m.detailRepo = &r
 			m.detailScroll = 0
@@ -209,40 +220,33 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, loadPRsCmd(r.Path)
 		}
 
-	case "o":
+	case "o", "O":
 		m.visualMode = false
-		if len(repos) > 0 {
-			m.printPath = repos[m.cursor].Path
-			m.quitting = true
-			return m, tea.Quit
-		}
-
-	case "O":
-		m.visualMode = false
-		if len(repos) > 0 {
-			openInITerm(repos[m.cursor].Path)
+		if r, ok := repoAtRow(rows, m.cursor); ok {
+			m.printPath = r.Path
+			openInITerm(r.Path)
 		}
 
 	case "c":
 		m.visualMode = false
-		if len(repos) > 0 {
-			openClaude(repos[m.cursor].Path)
+		if r, ok := repoAtRow(rows, m.cursor); ok {
+			openClaude(r.Path)
 		}
 
 	case "f":
 		if m.visualMode {
 			start, end := m.visualRange()
-			selected := repos[start : end+1]
+			selected := reposInRowRange(rows, start, end)
 			if !m.fetching && len(selected) > 0 {
 				m.visualMode = false
 				m.fetching = true
 				m.fetchProgress = fmt.Sprintf("fetching %d repos...", len(selected))
 				return m, batchFetchCmd(selected)
 			}
-		} else if !m.fetching && len(repos) > 0 {
+		} else if r, ok := repoAtRow(rows, m.cursor); ok && !m.fetching {
 			m.fetching = true
 			m.fetchProgress = "fetching..."
-			return m, singleFetchCmd(repos[m.cursor].Path)
+			return m, singleFetchCmd(r.Path)
 		}
 
 	case "F":
@@ -255,17 +259,17 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "p":
 		if m.visualMode {
 			start, end := m.visualRange()
-			selected := repos[start : end+1]
+			selected := reposInRowRange(rows, start, end)
 			if !m.pulling && len(selected) > 0 {
 				m.visualMode = false
 				m.pulling = true
 				m.pullProgress = fmt.Sprintf("pulling %d repos...", len(selected))
 				return m, batchPullCmd(selected)
 			}
-		} else if !m.pulling && len(repos) > 0 {
+		} else if r, ok := repoAtRow(rows, m.cursor); ok && !m.pulling {
 			m.pulling = true
 			m.pullProgress = "pulling..."
-			return m, singlePullCmd(repos[m.cursor].Path)
+			return m, singlePullCmd(r.Path)
 		}
 
 	case "P":
@@ -278,8 +282,8 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "d":
 		m.visualMode = false
 		m.showDiff = !m.showDiff
-		if m.showDiff && len(repos) > 0 {
-			m.detailDiff = gitpkg.Diff(repos[m.cursor].Path)
+		if r, ok := repoAtRow(rows, m.cursor); ok && m.showDiff {
+			m.detailDiff = gitpkg.Diff(r.Path)
 		} else {
 			m.detailDiff = ""
 		}
@@ -335,7 +339,8 @@ func (m model) filteredRepos() []gitpkg.RepoStatus {
 		copy(repos, m.allRepos)
 	} else {
 		for _, r := range m.allRepos {
-			if fuzzyMatch(m.filter, r.Name) || fuzzyMatch(m.filter, r.Branch) {
+			if fuzzyMatch(m.filter, r.Name) || fuzzyMatch(m.filter, r.Branch) ||
+				fuzzyMatch(m.filter, folderLabel(filepath.Dir(r.Path), m.folderAliases)) {
 				repos = append(repos, r)
 			}
 		}
@@ -352,6 +357,26 @@ func (m model) filteredRepos() []gitpkg.RepoStatus {
 				return repos[i].Dirty
 			}
 			return strings.ToLower(repos[i].Name) < strings.ToLower(repos[j].Name)
+		})
+	case sortByFolder:
+		sort.SliceStable(repos, func(i, j int) bool {
+			di, dj := filepath.Dir(repos[i].Path), filepath.Dir(repos[j].Path)
+			ri, rj := m.folderOrderRank(di), m.folderOrderRank(dj)
+			if ri != rj {
+				return ri < rj
+			}
+			ldi, ldj := strings.ToLower(di), strings.ToLower(dj)
+			if ldi != ldj {
+				return ldi < ldj
+			}
+			if di != dj {
+				return di < dj
+			}
+			ni, nj := strings.ToLower(repos[i].Name), strings.ToLower(repos[j].Name)
+			if ni != nj {
+				return ni < nj
+			}
+			return repos[i].Path < repos[j].Path
 		})
 	}
 	return repos
@@ -383,9 +408,10 @@ func (m model) listView() string {
 	}
 
 	repos := m.filteredRepos()
+	rows := m.listRows()
 
 	// clamp cursor for view — mutations are discarded (value receiver)
-	m.cursor = clamp(m.cursor, 0, len(repos)-1)
+	m.cursor = clamp(m.cursor, 0, len(rows)-1)
 
 	dirtyCount := 0
 	stashTotal := 0
@@ -434,8 +460,12 @@ func (m model) listView() string {
 	}
 
 	footerSep := ""
-	footer := muted.Render("j/k ↓↑  ctrl+d/u ½pg  ctrl+f/b pg  gg/G ↥↧  n/N next  5j prefix  h heatmap")
-	actionBar := muted.Render("/ search  ⏎ detail  s sort  w my-work  h heatmap  o cd  c claude  f fetch  p pull  d diff  r refresh  v select  q quit")
+	footerText := "j/k ↓↑  ctrl+d/u ½pg  ctrl+f/b pg  gg/G ↥↧  n/N next  5j prefix  h heatmap"
+	if m.sortMode == sortByFolder {
+		footerText += "  space fold"
+	}
+	footer := muted.Render(footerText)
+	actionBar := muted.Render("/ search  ⏎ detail  s sort  w my-work  h heatmap  o iterm  c claude  f fetch  p pull  d diff  r refresh  v select  q quit")
 
 	if m.filtering {
 		searchPrompt := lipgloss.NewStyle().Foreground(yellow).Render("/" + m.filter + "_")
@@ -447,7 +477,7 @@ func (m model) listView() string {
 
 	visible := m.visibleRows()
 
-	m.scrollOffset = clamp(m.scrollOffset, 0, max(0, len(repos)-visible))
+	m.scrollOffset = clamp(m.scrollOffset, 0, max(0, len(rows)-visible))
 	if m.cursor < m.scrollOffset {
 		m.scrollOffset = m.cursor
 	}
@@ -458,12 +488,12 @@ func (m model) listView() string {
 	// Calculate scrollbar thumb position
 	sbTrackH := 0
 	sbThumbPos := 0
-	if len(repos) > visible {
+	if len(rows) > visible {
 		sbTrackH = visible - 2
 		if sbTrackH < 1 {
 			sbTrackH = 1
 		}
-		sbThumbPos = m.scrollOffset * sbTrackH / max(1, len(repos)-visible)
+		sbThumbPos = m.scrollOffset * sbTrackH / max(1, len(rows)-visible)
 	}
 
 	nameW := 0
@@ -480,72 +510,82 @@ func (m model) listView() string {
 	}
 
 	end := m.scrollOffset + visible
-	if end > len(repos) {
-		end = len(repos)
+	if end > len(rows) {
+		end = len(rows)
 	}
 	for i := m.scrollOffset; i < end; i++ {
-		r := repos[i]
-		dot := cleanDot
-		if r.Dirty {
-			dot = dirtyDot
-		}
+		row := rows[i]
+		var line string
+		if row.header {
+			line = folderHeaderLine(row, i == m.cursor, m.width, m.folderAliases)
+		} else {
+			r := row.repo
+			dot := cleanDot
+			if r.Dirty {
+				dot = dirtyDot
+			}
 
-		paddedName := r.Name
-		if len(paddedName) < nameW {
-			paddedName += strings.Repeat(" ", nameW-len(paddedName))
-		}
+			paddedName := r.Name
+			if len(paddedName) < nameW {
+				paddedName += strings.Repeat(" ", nameW-len(paddedName))
+			}
 
-		branch := r.Branch
-		if branch == "" {
-			branch = "(no commits)"
-		}
+			branch := r.Branch
+			if branch == "" {
+				branch = "(no commits)"
+			}
 
-		var tags []string
-		if r.Ahead > 0 {
-			tags = append(tags, aheadStyle(fmt.Sprintf("↑%d", r.Ahead)))
-		}
-		if r.Behind > 0 {
-			tags = append(tags, behindStyle(fmt.Sprintf("↓%d", r.Behind)))
-		}
-		if r.StashCount > 0 {
-			tags = append(tags, stashStyle(fmt.Sprintf("≡%d", r.StashCount)))
-		}
-		if r.Untracked > 0 {
-			tags = append(tags, untrackStyle(fmt.Sprintf("?%d", r.Untracked)))
-		}
-		if r.Dirty {
-			tags = append(tags, dirtyTag)
-		}
-		if m.githubBadges != nil && r.RemoteURL != "" {
-			if b, ok := m.githubBadges[githubpkg.RepoKeyFromRemote(r.RemoteURL)]; ok {
-				if b.ReviewRequests > 0 {
-					tags = append(tags, reviewBadgeStyle(fmt.Sprintf("⚑%d", b.ReviewRequests)))
-				}
-				if b.FailingCI > 0 {
-					tags = append(tags, ciFailBadgeStyle(fmt.Sprintf("✗%d", b.FailingCI)))
+			var tags []string
+			if r.Ahead > 0 {
+				tags = append(tags, aheadStyle(fmt.Sprintf("↑%d", r.Ahead)))
+			}
+			if r.Behind > 0 {
+				tags = append(tags, behindStyle(fmt.Sprintf("↓%d", r.Behind)))
+			}
+			if r.StashCount > 0 {
+				tags = append(tags, stashStyle(fmt.Sprintf("≡%d", r.StashCount)))
+			}
+			if r.Untracked > 0 {
+				tags = append(tags, untrackStyle(fmt.Sprintf("?%d", r.Untracked)))
+			}
+			if r.Dirty {
+				tags = append(tags, dirtyTag)
+			}
+			if m.githubBadges != nil && r.RemoteURL != "" {
+				if b, ok := m.githubBadges[githubpkg.RepoKeyFromRemote(r.RemoteURL)]; ok {
+					if b.ReviewRequests > 0 {
+						tags = append(tags, reviewBadgeStyle(fmt.Sprintf("⚑%d", b.ReviewRequests)))
+					}
+					if b.FailingCI > 0 {
+						tags = append(tags, ciFailBadgeStyle(fmt.Sprintf("✗%d", b.FailingCI)))
+					}
 				}
 			}
-		}
-		tagStr := ""
-		if len(tags) > 0 {
-			tagStr = "  " + strings.Join(tags, " ")
-		}
+			tagStr := ""
+			if len(tags) > 0 {
+				tagStr = "  " + strings.Join(tags, " ")
+			}
 
-		timeStr := ""
-		if r.LastCommit != "" {
-			timeStr = muted.Render("  " + r.LastCommit)
-		}
+			timeStr := ""
+			if r.LastCommit != "" {
+				timeStr = muted.Render("  " + r.LastCommit)
+			}
 
-		ptr := " "
-		if i == m.cursor {
-			ptr = "▶"
+			ptr := " "
+			if i == m.cursor {
+				ptr = "▶"
+			}
+			if m.sortMode == sortByFolder {
+				line = fmt.Sprintf("%s %s  %s  %s%s%s", ptr, dot, paddedName, branch, timeStr, tagStr)
+			} else {
+				line = fmt.Sprintf("%s %s  %s  %s  %s%s%s", ptr, dot, paddedName, muted.Render(r.Dir), branch, timeStr, tagStr)
+			}
 		}
-		line := fmt.Sprintf("%s %s  %s  %s  %s%s%s", ptr, dot, paddedName, muted.Render(r.Dir), branch, timeStr, tagStr)
 		// scrollbar char
 		sbChar := " │"
-		if len(repos) > visible && sbTrackH > 0 {
+		if len(rows) > visible && sbTrackH > 0 {
 			relPos := (i - m.scrollOffset) * sbTrackH / visible
-			if relPos >= sbThumbPos && relPos <= sbThumbPos {
+			if relPos == sbThumbPos {
 				sbChar = " █"
 			}
 		}
@@ -566,8 +606,8 @@ func (m model) listView() string {
 		listContent.WriteString(line + "\n")
 	}
 
-	if end < len(repos) {
-		listContent.WriteString(muted.Render(fmt.Sprintf("  ↓ %d more below", len(repos)-end)) + "\n")
+	if end < len(rows) {
+		listContent.WriteString(muted.Render(fmt.Sprintf("  ↓ %d more below", len(rows)-end)) + "\n")
 	}
 
 	result := header + "\n" + slogan + "\n" + sep + "\n" + listContent.String() + diffBlock + "\n"

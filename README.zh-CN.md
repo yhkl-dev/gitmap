@@ -32,7 +32,7 @@ source <(gitmap --shell-init)
 gmap
 ```
 
-`gmap` 命令：启动 gitmap。在仓库上按 `o` 输出路径并退出 — shell 自动 `cd` 到该目录。
+`gmap` 命令：启动 gitmap。在仓库上按 `o` 在 iTerm 打开并记住路径，按 `q` 退出后 — shell 自动 `cd` 到该目录。
 
 ---
 
@@ -54,9 +54,9 @@ gmap
 | `⏎` | 进入详情 |
 | `/` | 模糊搜索 (仓库名 / 分支) |
 | `n` / `N` | 下一个 / 上一个匹配 (仅活跃筛选) |
-| `s` | 切换排序：默认 → 名称 → 脏优先 |
-| `o` | 输出路径并退出 |
-| `O` | 在 iTerm2 新标签打开 (macOS) |
+| `s` | 切换排序：默认 → 名称 → 脏优先 → 按文件夹 |
+| `space` | 折叠 / 展开文件夹（按文件夹排序时；在段头上按 `⏎` 也可） |
+| `o` / `O` | 在 iTerm2 新标签打开 (macOS) |
 | `c` | 在仓库中启动 Claude Code |
 | `d` | 切换 diff 预览 (--stat) |
 | `r` | 刷新仓库列表 |
@@ -78,8 +78,7 @@ gmap
 | `B` | 分支切换 (模糊搜索) |
 | `b` | 浏览器打开 PR |
 | `d` | 切换 diff (完整补丁) |
-| `o` | 输出路径并退出 |
-| `O` | 在 iTerm2 新标签打开 |
+| `o` / `O` | 在 iTerm2 新标签打开 |
 | `r` | 刷新详情 |
 | `esc` / `q` | 返回列表 |
 
@@ -148,9 +147,22 @@ exclude_repos:     # glob 模式跳过特定仓库
   - node_modules
   - vendor-*
   - test-?
+
+folder_aliases:            # folder 排序组头的短名称
+  ~/Documents/github.com: github
+  ~/work: work
+
+folder_order:              # 自定义 folder 排序组顺序
+  - ~/work
+  - github
+  - ~/projects
 ```
 
 `exclude_repos` 支持 glob 通配符（`*`、`?`、`[abc]`），匹配仓库目录名。
+
+`folder_aliases` 把目录前缀映射为显示别名（最长前缀优先；支持 `~` 展开；别名下的子目录显示为 `github/sub/`）。folder 组头和模糊搜索都会使用别名。
+
+`folder_order` 按列表顺序优先显示匹配的目录及其子目录；条目可以是路径（支持 `~`）或 `folder_aliases` 别名。未列出的目录按字母排在其后；组内仓库仍按名称排序。
 
 未配置时默认扫描 `~/projects`。
 

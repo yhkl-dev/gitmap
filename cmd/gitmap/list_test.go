@@ -72,16 +72,17 @@ func reposForTest() []gitpkg.RepoStatus {
 	}
 }
 
-// 'o' must print the cursor repo's path and quit (README: "Print path and quit").
-func TestOPrintsPathAndQuits(t *testing.T) {
+// 'o' opens an iTerm tab like 'O' without quitting; path is remembered for gmap.
+func TestOOpensITermWithoutQuitting(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	m := model{allRepos: reposForTest(), cursor: 1}
 	nm, cmd := m.handleListKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
 	got := nm.(model)
 	if got.printPath != "/repos/b" {
 		t.Fatalf("printPath = %q, want /repos/b", got.printPath)
 	}
-	if !got.quitting || cmd == nil {
-		t.Fatalf("quitting=%v cmd=%v, want quitting=true and a quit cmd", got.quitting, cmd)
+	if got.quitting || cmd != nil {
+		t.Fatalf("quitting=%v cmd=%v, want quitting=false and no cmd", got.quitting, cmd)
 	}
 }
 

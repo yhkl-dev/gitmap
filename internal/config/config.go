@@ -4,17 +4,20 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
 // Config holds the user configuration for gitmap.
 type Config struct {
-	ScanPaths          []string `yaml:"scan_paths"`
-	AutoFetch          bool     `yaml:"auto_fetch"`
-	ExcludeRepos       []string `yaml:"exclude_repos"`
-	Author             []string `yaml:"author"`
-	HeatmapIdleSeconds *int  `yaml:"heatmap_idle_seconds"`
+	ScanPaths          []string          `yaml:"scan_paths"`
+	AutoFetch          bool              `yaml:"auto_fetch"`
+	ExcludeRepos       []string          `yaml:"exclude_repos"`
+	Author             []string          `yaml:"author"`
+	HeatmapIdleSeconds *int              `yaml:"heatmap_idle_seconds"`
+	FolderAliases      map[string]string `yaml:"folder_aliases"`
+	FolderOrder        []string          `yaml:"folder_order"`
 }
 
 // Default returns a config with ~/projects as the default scan path.
@@ -43,6 +46,32 @@ func Load(path string) (*Config, error) {
 	}
 	for i, p := range cfg.ScanPaths {
 		cfg.ScanPaths[i] = expandTilde(p)
+	}
+	if len(cfg.FolderAliases) > 0 {
+		aliases := make(map[string]string, len(cfg.FolderAliases))
+		for p, name := range cfg.FolderAliases {
+			p = strings.TrimSpace(p)
+			name = strings.TrimSpace(name)
+			if p == "" || name == "" {
+				continue
+			}
+			aliases[filepath.Clean(expandTilde(p))] = name
+		}
+		cfg.FolderAliases = aliases
+	}
+	if len(cfg.FolderOrder) > 0 {
+		order := make([]string, 0, len(cfg.FolderOrder))
+		for _, entry := range cfg.FolderOrder {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			if strings.HasPrefix(entry, "~") || filepath.IsAbs(entry) {
+				entry = filepath.Clean(expandTilde(entry))
+			}
+			order = append(order, entry)
+		}
+		cfg.FolderOrder = order
 	}
 	if len(cfg.ScanPaths) == 0 {
 		return Default(), nil
