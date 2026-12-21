@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -12,29 +13,33 @@ import (
 
 	"github.com/yhkl-dev/gitmap/internal/config"
 	gitpkg "github.com/yhkl-dev/gitmap/internal/git"
+	githubpkg "github.com/yhkl-dev/gitmap/internal/github"
 )
 
 var (
-	green   = lipgloss.Color("2")
-	yellow  = lipgloss.Color("3")
-	grey    = lipgloss.Color("8")
+	green  = lipgloss.Color("2")
+	yellow = lipgloss.Color("3")
+	grey   = lipgloss.Color("8")
 
-	muted        = lipgloss.NewStyle().Foreground(grey)
-	cursorStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Bold(true)
-	dirtyTag     = lipgloss.NewStyle().Foreground(yellow).Render("[dirty]")
-	cleanDot     = lipgloss.NewStyle().Foreground(green).Render("○")
-	dirtyDot     = lipgloss.NewStyle().Foreground(yellow).Render("●")
-	bold         = lipgloss.NewStyle().Bold(true)
-	aheadStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Render
-	behindStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("5")).Render
-	stashStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Render
-	untrackStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render
+	muted            = lipgloss.NewStyle().Foreground(grey)
+	cursorStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Bold(true)
+	dirtyTag         = lipgloss.NewStyle().Foreground(yellow).Render("[dirty]")
+	cleanDot         = lipgloss.NewStyle().Foreground(green).Render("○")
+	dirtyDot         = lipgloss.NewStyle().Foreground(yellow).Render("●")
+	bold             = lipgloss.NewStyle().Bold(true)
+	aheadStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Render
+	behindStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("5")).Render
+	stashStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Render
+	untrackStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render
+	reviewBadgeStyle = lipgloss.NewStyle().Foreground(yellow).Render
+	ciFailBadgeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render
 )
 
 const (
-	pageList    = iota
+	pageList = iota
 	pageDetail
 	pageHeatmap
+	pageMyWork
 )
 
 const (
@@ -59,31 +64,31 @@ type model struct {
 	filtering    bool
 	sortMode     int
 
-	detailRepo     *gitpkg.RepoStatus
-	detailDiff     string
-	detailLog      string
-	detailBranches string
-	detailStashes      string
-	detailScroll       int
-	detailStashResult  string
-	prsOutput          string
-	prsLoading         bool
-	showDiff           bool
+	detailRepo        *gitpkg.RepoStatus
+	detailDiff        string
+	detailLog         string
+	detailBranches    string
+	detailStashes     string
+	detailScroll      int
+	detailStashResult string
+	prsOutput         string
+	prsLoading        bool
+	showDiff          bool
 
-	branchSelect  bool
-	branchFilter  string
+	branchSelect bool
+	branchFilter string
 
 	loading       bool
 	fetching      bool
 	fetchProgress string
 	pulling       bool
 	pullProgress  string
-	scanPaths    []string
-	excludeRepos []string
-	authors      []string
-	autoFetch    bool
-	initDone     bool
-	errorCount int // -1 = scan failed, >=0 = per-repo errors
+	scanPaths     []string
+	excludeRepos  []string
+	authors       []string
+	autoFetch     bool
+	initDone      bool
+	errorCount    int // -1 = scan failed, >=0 = per-repo errors
 
 	prefixCount int
 	lastKey     string
@@ -101,6 +106,15 @@ type model struct {
 
 	heatmapIdleTimeout time.Duration
 	lastActivity       time.Time
+
+	workSnapshot *githubpkg.Snapshot
+	workLoading  bool
+	workErr      string
+	workCursor   int
+	workFilter   int
+	workSeq      int
+
+	githubBadges map[string]githubpkg.RepoBadge
 
 	width    int
 	height   int
@@ -120,6 +134,12 @@ type fetchDoneMsg struct{ single bool }
 type pullDoneMsg struct{ single bool }
 type idleTickMsg struct{}
 
+type workLoadedMsg struct {
+	seq  int
+	snap *githubpkg.Snapshot
+	err  error
+}
+
 func idleTickCmd() tea.Cmd {
 	return tea.Tick(1*time.Second, func(t time.Time) tea.Msg {
 		return idleTickMsg{}
@@ -129,7 +149,7 @@ func idleTickCmd() tea.Cmd {
 // ── bubble tea ──────────────────────────────────────────────────
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), idleTickCmd())
+	return tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq), idleTickCmd())
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -154,6 +174,24 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.prsLoading = false
 		m.prsOutput = string(msg)
 
+	case workLoadedMsg:
+		if msg.seq != m.workSeq {
+			return m, nil
+		}
+		m.workLoading = false
+		if msg.err != nil {
+			// Keep the last known snapshot and badges on failure; the My
+			// Work view shows the error and its "updated HH:MM" timestamp
+			// discloses staleness. Stale data beats a blank screen.
+			m.workErr = msg.err.Error()
+		} else {
+			m.workErr = ""
+			m.workSnapshot = msg.snap
+			m.githubBadges = githubpkg.Badges(msg.snap)
+			// A refresh can shrink the list; pull the cursor back in range.
+			m.workCursor = clamp(m.workCursor, 0, max(0, len(m.workItems())-1))
+		}
+
 	case fetchDoneMsg:
 		m.fetching = false
 		if msg.single {
@@ -162,7 +200,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.fetchProgress = "fetched all"
 		}
 		m.loading = true
-		return m, loadReposCmd(m.scanPaths, m.excludeRepos)
+		m.workLoading = true
+		m.workSeq++
+		return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq))
 
 	case pullDoneMsg:
 		m.pulling = false
@@ -172,7 +212,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pullProgress = "pulled all"
 		}
 		m.loading = true
-		return m, loadReposCmd(m.scanPaths, m.excludeRepos)
+		m.workLoading = true
+		m.workSeq++
+		return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq))
 
 	case heatmapLoadedMsg:
 		m.heatmapCommits = msg.commits
@@ -215,6 +257,9 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.page == pageHeatmap {
 		return m.handleHeatmapKey(msg)
 	}
+	if m.page == pageMyWork {
+		return m.handleMyWorkKey(msg)
+	}
 	return m.handleListKey(msg)
 }
 
@@ -227,6 +272,9 @@ func (m model) View() string {
 	}
 	if m.page == pageHeatmap {
 		return m.heatmapView()
+	}
+	if m.page == pageMyWork {
+		return m.myWorkView()
 	}
 	return m.listView()
 }
@@ -295,6 +343,19 @@ func openClaude(path string) {
 	}
 }
 
+func openURL(url string) {
+	openers := []string{"xdg-open", "open"}
+	if runtime.GOOS == "darwin" {
+		openers = []string{"open", "xdg-open"}
+	}
+	for _, opener := range openers {
+		if path, err := exec.LookPath(opener); err == nil {
+			_ = exec.Command(path, url).Start()
+			return
+		}
+	}
+}
+
 func max(a, b int) int {
 	if a > b {
 		return a
@@ -318,7 +379,7 @@ func main() {
 	cfg := loadConfig()
 
 	p := tea.NewProgram(
-		model{loading: true, scanPaths: cfg.ScanPaths, excludeRepos: cfg.ExcludeRepos, authors: cfg.Author, autoFetch: cfg.AutoFetch, heatmapIdleTimeout: heatmapIdleDuration(cfg.HeatmapIdleSeconds), lastActivity: time.Now()},
+		model{loading: true, workLoading: true, scanPaths: cfg.ScanPaths, excludeRepos: cfg.ExcludeRepos, authors: cfg.Author, autoFetch: cfg.AutoFetch, heatmapIdleTimeout: heatmapIdleDuration(cfg.HeatmapIdleSeconds), lastActivity: time.Now()},
 		tea.WithAltScreen(),
 	)
 	if _, err := p.Run(); err != nil {

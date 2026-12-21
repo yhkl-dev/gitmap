@@ -61,6 +61,7 @@ gmap
 | `d` | 切换 diff 预览 (--stat) |
 | `r` | 刷新仓库列表 |
 | `h` | 贡献热力图 |
+| `w` | My Work — 待我评审、指派给我的 issue、我的 PR |
 | `q` | 退出 |
 
 ### 详情视图
@@ -103,6 +104,27 @@ gmap
 ## 热力图
 
 在列表或详情页按 `h` 查看贡献热力图，展示所有仓库过去一年的提交量和代码行变更。配置 `author` 可按邮箱过滤提交。数据按天缓存 — 同一天内再次进入即时显示。按 `r` 强制刷新。
+
+---
+
+## My Work 与 GitHub 徽章
+
+gitmap 通过 `gh` CLI（执行一次 `gh auth login` 即可）发一条 GraphQL 查询，获取待你评审的 PR、指派给你的 issue 和你的 open PR。
+
+- 列表徽章：`⚑N` = 待你评审的 PR 数，`✗N` = 你名下 CI 失败的 PR 数。按 `origin` 的 GitHub 远程地址匹配本地仓库。
+- 按 `w` 进入 My Work：
+
+| 键位 | 操作 |
+|---|---|
+| `j` / `k` | 移动光标 |
+| `ctrl+d` / `ctrl+u` | 半页上下 |
+| `g` / `G` | 第一项 / 最后一项 |
+| `f` | 循环切换我的 PR 过滤：all → ready → failing → draft → review |
+| `⏎` | 浏览器打开 |
+| `r` | 刷新 |
+| `esc` / `q` | 返回列表 |
+
+我的 PR 满足「非 draft、可干净合并、没有待处理或被拒的评审要求、没有失败或等待中的检查」时标 `[ready]`。GitHub 返回结果多于首页抓取数（每段 30 条）时，段标题显示 `N of M`。数据在启动、按 `r`、fetch/pull 后刷新。`gh` 未安装或未登录时 gitmap 其余功能照常，My Work 显示错误，按 `r` 重试。
 
 ---
 
@@ -179,6 +201,7 @@ gitmap/
 │   ├── commands.go       #   所有 tea.Cmd 异步函数
 │   ├── list.go           #   列表页：键位、视图、模糊搜索
 │   ├── detail.go         #   详情页：键位、可滚动视图
+│   ├── mywork.go         #   My Work 页：键位、视图
 │   └── list_test.go      #   测试
 ├── internal/
 │   ├── config/           # YAML 配置解析
@@ -189,9 +212,12 @@ gitmap/
 │   │   ├── cache.go      #   基于 mtime 的状态缓存
 │   │   ├── status_test.go
 │   │   └── cache_test.go
-│   └── scanner/          # 递归 .git 发现
-│       ├── scanner.go
-│       └── scanner_test.go
+│   ├── scanner/          # 递归 .git 发现
+│   │   ├── scanner.go
+│   │   └── scanner_test.go
+│   └── github/           # 通过 gh CLI (GraphQL) 获取 GitHub 工作项
+│       ├── work.go
+│       └── work_test.go
 ├── .github/workflows/    # CI: 标签推送触发 goreleaser
 ├── .goreleaser.yml       # 多平台发布配置
 ├── Makefile

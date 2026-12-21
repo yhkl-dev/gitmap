@@ -61,6 +61,7 @@ gmap
 | `d` | Toggle diff preview (--stat) |
 | `r` | Refresh repo list |
 | `h` | Contribution heatmap |
+| `w` | My Work — review requests, assigned issues, my PRs |
 | `q` | Quit |
 
 ### Detail View
@@ -103,6 +104,27 @@ gmap
 ## Heatmap
 
 Press `h` from list or detail view to see a contribution heatmap showing commits and lines changed across all repos over the past year. Set `author` in config to filter by email. Data is cached for the day — subsequent visits are instant. Press `r` to force a refresh.
+
+---
+
+## My Work & GitHub Badges
+
+gitmap uses the `gh` CLI (run `gh auth login` once) to make a single GraphQL call that fetches your review requests, assigned issues, and open PRs.
+
+- List view badges: `⚑N` = open PRs requesting your review, `✗N` = your open PRs with failing CI. Matched to local repos by their `origin` GitHub remote.
+- Press `w` to open My Work:
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Move cursor |
+| `ctrl+d` / `ctrl+u` | Half-page down/up |
+| `g` / `G` | First / last item |
+| `f` | Cycle my-PR filter: all → ready → failing → draft → review |
+| `⏎` | Open item in browser |
+| `r` | Refresh |
+| `esc` / `q` | Back to list |
+
+My PRs show `[ready]` when the PR is non-draft, cleanly mergeable, has no pending or rejected review requirement, and no failing or pending checks. Section headers read `N of M` when GitHub reports more results than the first page fetched (30 per section). Data refreshes at startup, on `r`, and after fetch/pull. If `gh` is missing or not authenticated, the rest of gitmap keeps working — My Work shows the error and `r` retries.
 
 ---
 
@@ -181,6 +203,7 @@ gitmap/
 │   ├── commands.go       #   All tea.Cmd async functions
 │   ├── list.go           #   List page: keys, view, fuzzy search
 │   ├── detail.go         #   Detail page: keys, scrollable view
+│   ├── mywork.go         #   My Work page: keys, view
 │   └── list_test.go      #   Tests
 ├── internal/
 │   ├── config/           # YAML config parsing
@@ -191,9 +214,12 @@ gitmap/
 │   │   ├── cache.go      #   Mtime-based status cache
 │   │   ├── status_test.go
 │   │   └── cache_test.go
-│   └── scanner/          # Recursive .git discovery
-│       ├── scanner.go
-│       └── scanner_test.go
+│   ├── scanner/          # Recursive .git discovery
+│   │   ├── scanner.go
+│   │   └── scanner_test.go
+│   └── github/           # GitHub work items via gh CLI (GraphQL)
+│       ├── work.go
+│       └── work_test.go
 ├── .github/workflows/    # CI: goreleaser on tag push
 ├── .goreleaser.yml       # Multi-platform release config
 ├── Makefile

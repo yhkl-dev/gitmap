@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	gitpkg "github.com/yhkl-dev/gitmap/internal/git"
+	githubpkg "github.com/yhkl-dev/gitmap/internal/github"
 )
 
 func fuzzyMatch(query, target string) bool {
@@ -286,10 +287,12 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.visualMode = false
 		if !m.loading {
 			m.loading = true
+			m.workLoading = true
 			m.cursor = 0
 			m.scrollOffset = 0
 			m.detailDiff = ""
-			return m, loadReposCmd(m.scanPaths, m.excludeRepos)
+			m.workSeq++
+			return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq))
 		}
 
 	case "h":
@@ -309,6 +312,16 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filter = ""
 		m.cursor = 0
 		m.scrollOffset = 0
+
+	case "w":
+		m.visualMode = false
+		m.page = pageMyWork
+		if m.workSnapshot == nil && !m.workLoading {
+			m.workLoading = true
+			m.workErr = ""
+			m.workSeq++
+			return m, loadMyWorkCmd(m.workSeq)
+		}
 	}
 	return m, nil
 }
@@ -420,7 +433,7 @@ func (m model) listView() string {
 
 	footerSep := ""
 	footer := muted.Render("j/k ↓↑  ctrl+d/u ½pg  ctrl+f/b pg  gg/G ↥↧  n/N next  5j prefix  h heatmap")
-	actionBar := muted.Render("/ search  ⏎ detail  s sort  h heatmap  o cd  c claude  f fetch  p pull  d diff  r refresh  v select  q quit")
+	actionBar := muted.Render("/ search  ⏎ detail  s sort  w my-work  h heatmap  o cd  c claude  f fetch  p pull  d diff  r refresh  v select  q quit")
 
 	if m.filtering {
 		searchPrompt := lipgloss.NewStyle().Foreground(yellow).Render("/" + m.filter + "_")
@@ -501,6 +514,16 @@ func (m model) listView() string {
 		if r.Dirty {
 			tags = append(tags, dirtyTag)
 		}
+		if m.githubBadges != nil && r.RemoteURL != "" {
+			if b, ok := m.githubBadges[githubpkg.RepoKeyFromRemote(r.RemoteURL)]; ok {
+				if b.ReviewRequests > 0 {
+					tags = append(tags, reviewBadgeStyle(fmt.Sprintf("⚑%d", b.ReviewRequests)))
+				}
+				if b.FailingCI > 0 {
+					tags = append(tags, ciFailBadgeStyle(fmt.Sprintf("✗%d", b.FailingCI)))
+				}
+			}
+		}
 		tagStr := ""
 		if len(tags) > 0 {
 			tagStr = "  " + strings.Join(tags, " ")
@@ -545,7 +568,7 @@ func (m model) listView() string {
 		listContent.WriteString(muted.Render(fmt.Sprintf("  ↓ %d more below", len(repos)-end)) + "\n")
 	}
 
-result := header + "\n" + slogan + "\n" + sep + "\n" + listContent.String() + diffBlock + "\n"
+	result := header + "\n" + slogan + "\n" + sep + "\n" + listContent.String() + diffBlock + "\n"
 	if m.filtering {
 		result += footer + "\n"
 	} else {
