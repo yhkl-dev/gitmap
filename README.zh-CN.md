@@ -186,7 +186,7 @@ gitmap/
 │   │   └── config_test.go
 │   ├── git/              # Git 操作 (go-git + CLI)
 │   │   ├── status.go     #   状态、diff、stash、分支、远程
-│   │   ├── cache.go      #   基于 mtime 的状态缓存
+│   │   ├── cache.go      #   状态缓存（stat 指纹 + TTL）
 │   │   ├── status_test.go
 │   │   └── cache_test.go
 │   └── scanner/          # 递归 .git 发现

@@ -22,7 +22,7 @@ func statFingerprint(p string) fingerprint {
 }
 
 // cacheKey combines the paths that change when index, refs or commits change.
-type cacheKey [4]fingerprint
+type cacheKey [6]fingerprint
 
 func computeCacheKey(gitDir string) cacheKey {
 	return cacheKey{
@@ -30,6 +30,13 @@ func computeCacheKey(gitDir string) cacheKey {
 		statFingerprint(gitDir + "/HEAD"),
 		statFingerprint(gitDir + "/packed-refs"),
 		statFingerprint(gitDir + "/refs"),
+		// Branch refs move via lock+rename inside refs/heads, which leaves
+		// the refs directory itself untouched.
+		statFingerprint(gitDir + "/refs/heads"),
+		// fetch rewrites remote-tracking refs under refs/remotes/<remote>/
+		// (name varies) and always rewrites FETCH_HEAD; FETCH_HEAD is the
+		// one marker every fetch moves.
+		statFingerprint(gitDir + "/FETCH_HEAD"),
 	}
 }
 

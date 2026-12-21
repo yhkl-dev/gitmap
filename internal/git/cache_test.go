@@ -115,3 +115,37 @@ func TestCacheKeyChangesOnCommit(t *testing.T) {
 		t.Fatal("cache key unchanged after commit")
 	}
 }
+
+// fetch moves remote-tracking refs via lock+rename inside refs/remotes/<remote>/
+// and rewrites FETCH_HEAD; neither is visible to the top-level refs fingerprint.
+func TestCacheKeyChangesOnFetch(t *testing.T) {
+	dir := t.TempDir()
+	remote := filepath.Join(dir, "remote.git")
+	gitRun(t, dir, "init", "-q", "--bare", remote)
+
+	seed := filepath.Join(dir, "seed")
+	gitRun(t, dir, "clone", "-q", remote, seed)
+	if err := os.WriteFile(filepath.Join(seed, "a.txt"), []byte("one"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, seed, "add", ".")
+	gitRun(t, seed, "commit", "-q", "-m", "init")
+	gitRun(t, seed, "push", "-q", "origin", "HEAD")
+
+	// A second clone advances the remote, as a teammate would.
+	peer := filepath.Join(dir, "peer")
+	gitRun(t, dir, "clone", "-q", remote, peer)
+	if err := os.WriteFile(filepath.Join(peer, "b.txt"), []byte("two"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, peer, "add", ".")
+	gitRun(t, peer, "commit", "-q", "-m", "second")
+	gitRun(t, peer, "push", "-q", "origin", "HEAD")
+
+	gitDir := filepath.Join(seed, ".git")
+	k1 := computeCacheKey(gitDir)
+	gitRun(t, seed, "fetch", "-q", "origin")
+	if k2 := computeCacheKey(gitDir); k1 == k2 {
+		t.Fatal("cache key unchanged after fetch")
+	}
+}
