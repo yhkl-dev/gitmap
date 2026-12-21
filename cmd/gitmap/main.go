@@ -180,11 +180,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.workLoading = false
 		if msg.err != nil {
+			// Keep the last known snapshot and badges on failure; the My
+			// Work view shows the error and its "updated HH:MM" timestamp
+			// discloses staleness. Stale data beats a blank screen.
 			m.workErr = msg.err.Error()
 		} else {
 			m.workErr = ""
 			m.workSnapshot = msg.snap
 			m.githubBadges = githubpkg.Badges(msg.snap)
+			// A refresh can shrink the list; pull the cursor back in range.
+			m.workCursor = clamp(m.workCursor, 0, max(0, len(m.workItems())-1))
 		}
 
 	case fetchDoneMsg:
