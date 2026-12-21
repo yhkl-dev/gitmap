@@ -212,9 +212,9 @@ gitmap/
 │   │   ├── cache.go      #   基于 mtime 的状态缓存
 │   │   ├── status_test.go
 │   │   └── cache_test.go
-│   └── scanner/          # 递归 .git 发现
-│       ├── scanner.go
-│       └── scanner_test.go
+│   ├── scanner/          # 递归 .git 发现
+│   │   ├── scanner.go
+│   │   └── scanner_test.go
 │   └── github/           # 通过 gh CLI (GraphQL) 获取 GitHub 工作项
 │       ├── work.go
 │       └── work_test.go

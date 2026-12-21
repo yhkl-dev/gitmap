@@ -214,9 +214,9 @@ gitmap/
 │   │   ├── cache.go      #   Mtime-based status cache
 │   │   ├── status_test.go
 │   │   └── cache_test.go
-│   └── scanner/          # Recursive .git discovery
-│       ├── scanner.go
-│       └── scanner_test.go
+│   ├── scanner/          # Recursive .git discovery
+│   │   ├── scanner.go
+│   │   └── scanner_test.go
 │   └── github/           # GitHub work items via gh CLI (GraphQL)
 │       ├── work.go
 │       └── work_test.go
