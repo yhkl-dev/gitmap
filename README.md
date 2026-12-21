@@ -32,7 +32,7 @@ source <(gitmap --shell-init)
 gmap
 ```
 
-`gmap` command: launches gitmap. Press `o` on a repo to print its path, or `Enter` to select and then `q` to quit — your shell will `cd` there automatically.
+`gmap` command: launches gitmap. Press `o` on a repo to open it in iTerm and remember its path; quit with `q` — your shell will `cd` there automatically.
 
 ---
 
@@ -54,13 +54,14 @@ gmap
 | `⏎` | Detail view |
 | `/` | Fuzzy search (repo name / branch) |
 | `n` / `N` | Next / Previous match (active filter only) |
-| `s` | Cycle sort: default → name → dirty first |
-| `o` | Print path and quit |
-| `O` | Open in iTerm2 tab (macOS) |
+| `s` | Cycle sort: default → name → dirty first → folder |
+| `space` | Collapse / expand folder (folder sort; `⏎` on folder header) |
+| `o` / `O` | Open in iTerm2 tab (macOS) |
 | `c` | Open Claude Code in repo |
 | `d` | Toggle diff preview (--stat) |
 | `r` | Refresh repo list |
 | `h` | Contribution heatmap |
+| `w` | My Work — review requests, assigned issues, my PRs |
 | `q` | Quit |
 
 ### Detail View
@@ -77,8 +78,7 @@ gmap
 | `B` | Branch checkout (fuzzy search) |
 | `b` | Open PR in browser |
 | `d` | Toggle diff (full patch) |
-| `o` | Print path and quit |
-| `O` | Open in iTerm2 tab |
+| `o` / `O` | Open in iTerm2 tab |
 | `r` | Refresh detail |
 | `esc` / `q` | Back to list |
 
@@ -106,6 +106,27 @@ Press `h` from list or detail view to see a contribution heatmap showing commits
 
 ---
 
+## My Work & GitHub Badges
+
+gitmap uses the `gh` CLI (run `gh auth login` once) to make a single GraphQL call that fetches your review requests, assigned issues, and open PRs.
+
+- List view badges: `⚑N` = open PRs requesting your review, `✗N` = your open PRs with failing CI. Matched to local repos by their `origin` GitHub remote.
+- Press `w` to open My Work:
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Move cursor |
+| `ctrl+d` / `ctrl+u` | Half-page down/up |
+| `g` / `G` | First / last item |
+| `f` | Cycle my-PR filter: all → ready → failing → draft → review |
+| `⏎` | Open item in browser |
+| `r` | Refresh |
+| `esc` / `q` | Back to list |
+
+My PRs show `[ready]` when the PR is non-draft, cleanly mergeable, has no pending or rejected review requirement, and no failing or pending checks. Section headers read `N of M` when GitHub reports more results than the first page fetched (30 per section). Data refreshes at startup, on `r`, and after fetch/pull. If `gh` is missing or not authenticated, the rest of gitmap keeps working — My Work shows the error and `r` retries.
+
+---
+
 ## Config
 
 Create `~/.config/gitmap/config.yaml`:
@@ -127,10 +148,23 @@ exclude_repos:     # glob patterns to skip specific repos
   - vendor-*
   - test-?
 
+folder_aliases:            # short display names for folder sort headers
+  ~/Documents/github.com: github
+  ~/work: work
+
+folder_order:              # optional custom order for folder sort headers
+  - ~/work
+  - github
+  - ~/projects
+
 heatmap_idle_seconds: 60  # idle seconds before auto-switching to heatmap (default: 60, set 0 to disable)
 ```
 
 `exclude_repos` supports glob wildcards (`*`, `?`, `[abc]`). Patterns match against repo directory names.
+
+`folder_aliases` maps directory prefixes to display names (longest prefix wins; `~` is expanded; `github/sub` renders as `github/sub/` in folder sort). Folder headers and fuzzy search both use the alias.
+
+`folder_order` puts matching folders and their subfolders first, in list order; entries may be paths (`~` expanded) or `folder_aliases` names. Unlisted folders sort alphabetically after them; repos inside each folder stay sorted by name.
 
 If no config file exists, `~/projects` is scanned by default.
 
@@ -181,6 +215,7 @@ gitmap/
 │   ├── commands.go       #   All tea.Cmd async functions
 │   ├── list.go           #   List page: keys, view, fuzzy search
 │   ├── detail.go         #   Detail page: keys, scrollable view
+│   ├── mywork.go         #   My Work page: keys, view
 │   └── list_test.go      #   Tests
 ├── internal/
 │   ├── config/           # YAML config parsing
@@ -188,12 +223,15 @@ gitmap/
 │   │   └── config_test.go
 │   ├── git/              # Git operations (go-git + CLI)
 │   │   ├── status.go     #   Status, diff, stash, branch, remote
-│   │   ├── cache.go      #   Mtime-based status cache
+│   │   ├── cache.go      #   Status cache (stat fingerprint + TTL)
 │   │   ├── status_test.go
 │   │   └── cache_test.go
-│   └── scanner/          # Recursive .git discovery
-│       ├── scanner.go
-│       └── scanner_test.go
+│   ├── scanner/          # Recursive .git discovery
+│   │   ├── scanner.go
+│   │   └── scanner_test.go
+│   └── github/           # GitHub work items via gh CLI (GraphQL)
+│       ├── work.go
+│       └── work_test.go
 ├── .github/workflows/    # CI: goreleaser on tag push
 ├── .goreleaser.yml       # Multi-platform release config
 ├── Makefile

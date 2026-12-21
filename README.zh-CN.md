@@ -32,7 +32,7 @@ source <(gitmap --shell-init)
 gmap
 ```
 
-`gmap` 命令：启动 gitmap。在仓库上按 `o` 输出路径，或 `Enter` 选中后 `q` 退出 — shell 自动 `cd` 到该目录。
+`gmap` 命令：启动 gitmap。在仓库上按 `o` 在 iTerm 打开并记住路径，按 `q` 退出后 — shell 自动 `cd` 到该目录。
 
 ---
 
@@ -54,13 +54,14 @@ gmap
 | `⏎` | 进入详情 |
 | `/` | 模糊搜索 (仓库名 / 分支) |
 | `n` / `N` | 下一个 / 上一个匹配 (仅活跃筛选) |
-| `s` | 切换排序：默认 → 名称 → 脏优先 |
-| `o` | 输出路径并退出 |
-| `O` | 在 iTerm2 新标签打开 (macOS) |
+| `s` | 切换排序：默认 → 名称 → 脏优先 → 按文件夹 |
+| `space` | 折叠 / 展开文件夹（按文件夹排序时；在段头上按 `⏎` 也可） |
+| `o` / `O` | 在 iTerm2 新标签打开 (macOS) |
 | `c` | 在仓库中启动 Claude Code |
 | `d` | 切换 diff 预览 (--stat) |
 | `r` | 刷新仓库列表 |
 | `h` | 贡献热力图 |
+| `w` | My Work — 待我评审、指派给我的 issue、我的 PR |
 | `q` | 退出 |
 
 ### 详情视图
@@ -77,8 +78,7 @@ gmap
 | `B` | 分支切换 (模糊搜索) |
 | `b` | 浏览器打开 PR |
 | `d` | 切换 diff (完整补丁) |
-| `o` | 输出路径并退出 |
-| `O` | 在 iTerm2 新标签打开 |
+| `o` / `O` | 在 iTerm2 新标签打开 |
 | `r` | 刷新详情 |
 | `esc` / `q` | 返回列表 |
 
@@ -106,6 +106,27 @@ gmap
 
 ---
 
+## My Work 与 GitHub 徽章
+
+gitmap 通过 `gh` CLI（执行一次 `gh auth login` 即可）发一条 GraphQL 查询，获取待你评审的 PR、指派给你的 issue 和你的 open PR。
+
+- 列表徽章：`⚑N` = 待你评审的 PR 数，`✗N` = 你名下 CI 失败的 PR 数。按 `origin` 的 GitHub 远程地址匹配本地仓库。
+- 按 `w` 进入 My Work：
+
+| 键位 | 操作 |
+|---|---|
+| `j` / `k` | 移动光标 |
+| `ctrl+d` / `ctrl+u` | 半页上下 |
+| `g` / `G` | 第一项 / 最后一项 |
+| `f` | 循环切换我的 PR 过滤：all → ready → failing → draft → review |
+| `⏎` | 浏览器打开 |
+| `r` | 刷新 |
+| `esc` / `q` | 返回列表 |
+
+我的 PR 满足「非 draft、可干净合并、没有待处理或被拒的评审要求、没有失败或等待中的检查」时标 `[ready]`。GitHub 返回结果多于首页抓取数（每段 30 条）时，段标题显示 `N of M`。数据在启动、按 `r`、fetch/pull 后刷新。`gh` 未安装或未登录时 gitmap 其余功能照常，My Work 显示错误，按 `r` 重试。
+
+---
+
 ## 配置
 
 创建 `~/.config/gitmap/config.yaml`：
@@ -126,9 +147,22 @@ exclude_repos:     # glob 模式跳过特定仓库
   - node_modules
   - vendor-*
   - test-?
+
+folder_aliases:            # folder 排序组头的短名称
+  ~/Documents/github.com: github
+  ~/work: work
+
+folder_order:              # 自定义 folder 排序组顺序
+  - ~/work
+  - github
+  - ~/projects
 ```
 
 `exclude_repos` 支持 glob 通配符（`*`、`?`、`[abc]`），匹配仓库目录名。
+
+`folder_aliases` 把目录前缀映射为显示别名（最长前缀优先；支持 `~` 展开；别名下的子目录显示为 `github/sub/`）。folder 组头和模糊搜索都会使用别名。
+
+`folder_order` 按列表顺序优先显示匹配的目录及其子目录；条目可以是路径（支持 `~`）或 `folder_aliases` 别名。未列出的目录按字母排在其后；组内仓库仍按名称排序。
 
 未配置时默认扫描 `~/projects`。
 
@@ -179,6 +213,7 @@ gitmap/
 │   ├── commands.go       #   所有 tea.Cmd 异步函数
 │   ├── list.go           #   列表页：键位、视图、模糊搜索
 │   ├── detail.go         #   详情页：键位、可滚动视图
+│   ├── mywork.go         #   My Work 页：键位、视图
 │   └── list_test.go      #   测试
 ├── internal/
 │   ├── config/           # YAML 配置解析
@@ -186,12 +221,15 @@ gitmap/
 │   │   └── config_test.go
 │   ├── git/              # Git 操作 (go-git + CLI)
 │   │   ├── status.go     #   状态、diff、stash、分支、远程
-│   │   ├── cache.go      #   基于 mtime 的状态缓存
+│   │   ├── cache.go      #   状态缓存（stat 指纹 + TTL）
 │   │   ├── status_test.go
 │   │   └── cache_test.go
-│   └── scanner/          # 递归 .git 发现
-│       ├── scanner.go
-│       └── scanner_test.go
+│   ├── scanner/          # 递归 .git 发现
+│   │   ├── scanner.go
+│   │   └── scanner_test.go
+│   └── github/           # 通过 gh CLI (GraphQL) 获取 GitHub 工作项
+│       ├── work.go
+│       └── work_test.go
 ├── .github/workflows/    # CI: 标签推送触发 goreleaser
 ├── .goreleaser.yml       # 多平台发布配置
 ├── Makefile
