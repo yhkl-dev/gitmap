@@ -89,7 +89,6 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.scrollOffset = 0
 		} else {
 			m.lastKey = "g"
-			m.prefixCount = 0
 		}
 		return m, nil
 	}
@@ -213,7 +212,9 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "o":
 		m.visualMode = false
 		if len(repos) > 0 {
-			openInITerm(repos[m.cursor].Path)
+			m.printPath = repos[m.cursor].Path
+			m.quitting = true
+			return m, tea.Quit
 		}
 
 	case "O":
@@ -291,6 +292,7 @@ func (m model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 			m.scrollOffset = 0
 			m.detailDiff = ""
+			gitpkg.InvalidateAll() // manual refresh must not be served from cache
 			m.workSeq++
 			return m, tea.Batch(loadReposCmd(m.scanPaths, m.excludeRepos), loadMyWorkCmd(m.workSeq))
 		}

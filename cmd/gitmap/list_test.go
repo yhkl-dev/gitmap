@@ -1,6 +1,12 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	gitpkg "github.com/yhkl-dev/gitmap/internal/git"
+)
 
 func TestFuzzyMatch(t *testing.T) {
 	tests := []struct {
@@ -52,5 +58,61 @@ func TestVisualRange(t *testing.T) {
 			t.Errorf("%s: visualRange() = (%d, %d), want (%d, %d)",
 				tt.name, start, end, tt.wantStart, tt.wantEnd)
 		}
+	}
+}
+func keyMsg(s string) tea.KeyMsg {
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
+func reposForTest() []gitpkg.RepoStatus {
+	return []gitpkg.RepoStatus{
+		{Name: "a", Path: "/repos/a"},
+		{Name: "b", Path: "/repos/b"},
+		{Name: "c", Path: "/repos/c"},
+	}
+}
+
+// 'o' must print the cursor repo's path and quit (README: "Print path and quit").
+func TestOPrintsPathAndQuits(t *testing.T) {
+	m := model{allRepos: reposForTest(), cursor: 1}
+	nm, cmd := m.handleListKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+	got := nm.(model)
+	if got.printPath != "/repos/b" {
+		t.Fatalf("printPath = %q, want /repos/b", got.printPath)
+	}
+	if !got.quitting || cmd == nil {
+		t.Fatalf("quitting=%v cmd=%v, want quitting=true and a quit cmd", got.quitting, cmd)
+	}
+}
+
+// 5gg jumps to line 5 (cursor index 4); plain gg jumps to top.
+func TestPrefixGotoLine(t *testing.T) {
+	m := model{allRepos: reposForTest(), cursor: 2}
+	cur := tea.Model(m)
+	for _, k := range []string{"5", "g", "g"} {
+		var cmd tea.Cmd
+		cur, cmd = cur.Update(keyMsg(k))
+		_ = cmd
+	}
+	// target beyond the list falls back to the top (existing behaviour)
+	if got := cur.(model).cursor; got != 0 {
+		t.Fatalf("5gg on 3 repos: cursor = %d, want 0", got)
+	}
+
+	m2 := model{allRepos: make([]gitpkg.RepoStatus, 10), cursor: 6}
+	cur2 := tea.Model(m2)
+	for _, k := range []string{"5", "g", "g"} {
+		cur2, _ = cur2.Update(keyMsg(k))
+	}
+	if got := cur2.(model).cursor; got != 4 {
+		t.Fatalf("5gg: cursor = %d, want 4", got)
+	}
+
+	cur3 := tea.Model(model{allRepos: make([]gitpkg.RepoStatus, 10), cursor: 6})
+	for _, k := range []string{"g", "g"} {
+		cur3, _ = cur3.Update(keyMsg(k))
+	}
+	if got := cur3.(model).cursor; got != 0 {
+		t.Fatalf("gg: cursor = %d, want 0", got)
 	}
 }

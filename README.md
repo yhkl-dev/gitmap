@@ -211,7 +211,7 @@ gitmap/
 │   │   └── config_test.go
 │   ├── git/              # Git operations (go-git + CLI)
 │   │   ├── status.go     #   Status, diff, stash, branch, remote
-│   │   ├── cache.go      #   Mtime-based status cache
+│   │   ├── cache.go      #   Status cache (stat fingerprint + TTL)
 │   │   ├── status_test.go
 │   │   └── cache_test.go
 │   ├── scanner/          # Recursive .git discovery
